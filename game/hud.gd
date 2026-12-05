@@ -137,7 +137,7 @@ func refresh() -> void:
 	for label in labels.values():label.hide()
 	for b in game_buttons.values():b.hide()
 	thumb_pad.hide();front.visible=mode not in ["game","countdown","closing"]
-	if front.visible:front.show_screen(mode,selected,course_id,profile_data,result_data,navigation.size()>1 or mode in ["pause","results"])
+	if front.visible:front.show_screen(mode,selected,course_id,profile_data,result_data,navigation.size()>1 or mode in ["pause","results","late_lab_results","late_lab"])
 	elif mode=="game":
 		for key in ["distance","unit","score"]:labels[key].show()
 		game_buttons.pause.show();game_buttons.power.show();game_buttons.skip_intro.visible=intro_active
@@ -152,7 +152,8 @@ func update_session(data:Dictionary,shards:int) -> void:
 	if district!=district_name:district_name=district;district_left=2.2
 	labels.district.text=str(data.secret) if not str(data.get("secret","")).is_empty() else district_name
 	var length:float=data.get("course_length",0)
-	labels.objective.text="%d / %d M TO THE EXIT"%[mini(int(data.distance_mm/1000),int(length)),int(length)];labels.objective.visible=length>0
+	labels.objective.text="LATE RUN LAB  ·  %02d s LEFT"%int(data.lab_time_left) if data.has("lab_time_left") else "%d / %d M TO THE EXIT"%[mini(int(data.distance_mm/1000),int(length)),int(length)]
+	labels.objective.visible=length>0
 	var hero:String=data.character;game_buttons.power.hero=hero;game_buttons.power.remaining=float(data.cooldowns[hero])/60
 	game_buttons.power.disabled=game_buttons.power.remaining>0 or data.phase in ["handoff","recovery","failed","completed","committed"]
 	game_buttons.power.queue_redraw()

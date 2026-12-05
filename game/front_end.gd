@@ -1,6 +1,7 @@
 extends Control
 
 signal intent(action: String, value: String)
+const LateLab=preload("res://core/late_run_lab.gd")
 const Courses=preload("res://core/course_catalog.gd")
 const Progress=preload("res://core/progression.gd")
 const Secrets=preload("res://core/secret_catalog.gd")
@@ -99,6 +100,8 @@ func show_screen(value: String, hero: String, route: String, data: Dictionary, e
 		"home":_home()
 		"team":_team()
 		"routes":_routes()
+		"late_lab":_late_lab()
+		"late_lab_results":_late_lab_results()
 		"records":_records()
 		"settings":_settings()
 		"howto":_howto()
@@ -222,6 +225,7 @@ func _team() -> void:
 
 func _routes() -> void:
 	_heading("CHOOSE YOUR EXPEDITION","ROUTES THROUGH THE CITY","A finish line or an endless run. Your starting character is "+selected.to_upper()+".")
+	_button(content,"late_lab","LATE RUN LAB  ›","lab_setup","",false,96)
 	for id in Courses.ORDER:
 		var course:=Courses.get_course(id)
 		var b:=_button(content,"route_"+id,"","course",id,false,150)
@@ -237,6 +241,46 @@ func _routes() -> void:
 	if records.has(course_id):_text(content,"PERSONAL BEST: %d m"%int(records[course_id].get("best",0)),22,ACCENTS[selected])
 	_button(actions,"start","RUN "+("ENDLESS" if course_id=="endless" else "EXPEDITION"),"start","",true,100)
 	_button(content,"route_team","CHANGE STARTING RUNNER","navigate","team",false,76)
+
+func _late_lab() -> void:
+	_heading("REPEATABLE PLAYTEST","LATE RUN LAB","Start at 1,200 m. Run the same obstacles for up to 60 seconds at full speed. No scores, XP or records are saved.")
+	var lab:Dictionary=profile.get("late_lab",{})
+	_text(content,"RUNNER",20,GOLD)
+	var crew:=HBoxContainer.new();crew.add_theme_constant_override("separation",10);content.add_child(crew)
+	for hero in LateLab.RUNNERS:
+		var button:=_button(crew,"lab_"+hero,str(hero).to_upper(),"lab_runner",hero)
+		if hero==lab.get("runner","knight"):button.add_theme_stylebox_override("normal",_style(false,true))
+	_text(content,"STEERING",20,GOLD)
+	for mode in LateLab.CONTROLS:
+		var option:=_button(content,"lab_"+mode,LateLab.CONTROL_NAMES[mode],"lab_controls",mode)
+		if mode==lab.get("controls","lane_swipe"):option.add_theme_stylebox_override("normal",_style(false,true))
+	var hint:Dictionary={
+		"lane_swipe":"Swipe sideways to change lanes. Use the Strike button to attack.",
+		"thumb":"Hold the thumb pad to steer. Swipe sideways in the open play area to attack.",
+		"tilt":"Tilt your phone to steer. Swipe sideways in the open play area to attack."
+	}
+	_text(content,hint.get(lab.get("controls","lane_swipe"),hint.lane_swipe)+" Up jumps. Down slides.",23,MUTED)
+	_button(actions,"lab_start","START TEST RUN","lab_start","",true,98)
+
+
+func _late_lab_results() -> void:
+	var outcome:String=str(result.get("outcome",""))
+	var title:="TEST COMPLETE" if outcome=="clear" else "TEST ENDED" if outcome=="abandoned" else "RUN STOPPED"
+	_heading("LATE RUN LAB",title)
+	var box:=_panel(content,true)
+	var hero_name:String=str(result.get("hero","knight")).to_upper()
+	var control_name:String=LateLab.CONTROL_NAMES.get(result.get("controls","lane_swipe"),"SWIPE")
+	_text(box,hero_name+"  /  "+control_name,23,GOLD)
+	_text(box,"%.1f / 60 s"%float(result.get("elapsed",0)),54,WHITE,true)
+	_text(box,"%d metres in the lab  ·  %d hits taken"%[int(result.get("distance",0)),int(result.get("hits",0))],24,MUTED)
+	if outcome!="clear":
+		var detail:String=str(result.get("detail",""))
+		if not detail.is_empty():_text(box,detail,23,MUTED)
+	_text(content,"Not saved to your journal. Retry the same course or change one setting for comparison.",22,MUTED)
+	_button(actions,"lab_retry","RETRY SAME RUN","lab_retry","",true,94)
+	_button(actions,"lab_setup","CHANGE TEST SETUP","lab_setup")
+	_button(content,"lab_exit","BACK TO COURSES","results_routes")
+
 
 func _records() -> void:
 	var progress:Dictionary=_progress()
@@ -300,12 +344,14 @@ func _credits() -> void:
 
 func _pause() -> void:
 	_heading("TAKE A BREATH","RUN PAUSED")
-	var box:=_panel(content,true);_text(box,Courses.get_course(course_id).title,36,WHITE,true)
+	var is_lab:bool=result.get("lab",false)
+	var box:=_panel(content,true);_text(box,"LATE RUN LAB" if is_lab else Courses.get_course(course_id).title,36,WHITE,true)
 	_text(box,"%d METRES  ·  THE %s"%[int(result.get("distance",0)),selected.to_upper()],25,MUTED)
 	_button(actions,"resume","CONTINUE RUN","resume","",true,96)
-	_button(content,"pause_settings","SETTINGS","navigate","settings")
-	if profile.get("settings",{}).get("control_mode","tilt")=="tilt":_button(content,"pause_recenter","RECENTER TILT","recenter")
-	_button(content,"pause_howto","CONTROLS","navigate","howto")
+	if not is_lab:_button(content,"pause_settings","SETTINGS","navigate","settings")
+	var controls:String=str(result.get("controls","lane_swipe")) if is_lab else str(profile.get("settings",{}).get("control_mode","tilt"))
+	if controls=="tilt":_button(content,"pause_recenter","RECENTER TILT","recenter")
+	if not is_lab:_button(content,"pause_howto","CONTROLS","navigate","howto")
 	_button(content,"abandon","END RUN & SEE RESULTS","abandon","",false,88)
 
 func _results() -> void:
