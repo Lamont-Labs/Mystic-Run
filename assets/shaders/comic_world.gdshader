@@ -7,6 +7,8 @@ uniform float bend = 0.0;
 uniform float course_distance = 0.0;
 uniform bool flat_course = false;
 uniform bool pavement = false;
+uniform bool lava_seam = false;
+uniform float lava_flow = 0.0;
 uniform sampler2D castle_stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D wilds_stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D ember_stone : source_color, repeat_enable, filter_linear_mipmap;
@@ -27,6 +29,11 @@ float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float noise(vec3 p){
  vec3 i=floor(p);vec3 f=fract(p);f=f*f*(3.0-2.0*f);
  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+}
+vec3 road_sample(float biome,vec2 coord,vec2 dx,vec2 dy){
+ if(biome<.5){return textureGrad(castle_stone,coord,dx,dy).rgb;}
+ if(biome<1.5){return textureGrad(wilds_stone,coord,dx,dy).rgb;}
+ return textureGrad(ember_stone,coord,dx,dy).rgb;
 }
 void vertex(){
  logical_position=VERTEX;
@@ -58,23 +65,47 @@ void fragment(){
   float tile=hash(vec3(cell,1.0));
   color*=mix(0.96,1.04,tile)*(1.0-seam*0.18);
   if(detailed_pavement){
-   vec2 stone_uv=stone_position.xz/5.6;
-   vec3 castle=texture(castle_stone,stone_uv).rgb;
-   vec3 wilds=texture(wilds_stone,stone_uv).rgb;
-   vec3 ember=texture(ember_stone,stone_uv).rgb;
-   vec3 current=biome_index<.5?castle:(biome_index<1.5?wilds:ember);
-   vec3 next=next_biome<.5?castle:(next_biome<1.5?wilds:ember);
-   color=mix(current,next,biome_blend);
-   // Subtle carved edge inlay, never a false obstacle in the running lanes.
-   float border=smoothstep(3.7,3.8,abs(stone_position.x));
-   float rune=step(.72,fract(stone_position.z*.35));
-   color=mix(color,vec3(.68,.48,.25),border*.18*rune);
+   // Derivatives come from continuous course coordinates, not from the
+   // cell's random offset. The offset varies the stones without distant shimmer.
+   vec2 stone_uv = stone_position.xz / 6.6;
+   vec2 dx = dFdx(stone_uv);
+   vec2 dy = dFdy(stone_uv);
+   vec2 slab = floor(vec2((stone_position.x+4.5)/3.0,stone_position.z/3.0));
+   vec2 variation = vec2(hash(vec3(slab,4.0)),hash(vec3(slab,8.0)))*.61;
+   vec2 coord = stone_uv + variation;
+   vec3 current = road_sample(biome_index,coord,dx,dy);
+   vec3 next = biome_blend > .001 ? road_sample(next_biome,coord,dx,dy) : current;
+   vec3 dyed = mix(current,next,biome_blend);
+   float tone = dot(dyed,vec3(.2126,.7152,.0722));
+   color = mix(vec3(tone),dyed,.68)*mix(.87,1.05,tile);
+   color *= 1.-seam*.11;
+   // Keep generous low-contrast shoulders so pickups and hazard rims own the
+   // bright accents. Chevrons stay at the edge, outside the steerable lanes.
+   float edge = smoothstep(3.35,4.50,abs(stone_position.x));
+   color *= 1.-edge*.26;
+   float trim = 1.-smoothstep(.022,.075,abs(abs(stone_position.x)-4.06));
+   color = mix(color,mix(vec3(.72,.56,.34),dyed,.44),trim*.63);
+
   }
  }
  // Compatibility rendering has a narrow output range. Reserve the brightest
  // values for collectibles, windows and action cues instead of broad walls.
+ if(lava_seam){
+  // Dark cooled plates; glow stays in broken, narrow seams under the bridge.
+  vec2 q=stone_position.xz*vec2(.90,.58);
+  q.y-=TIME*lava_flow;
+  q.x+=.22*sin(q.y*1.7);
+  q.y+=.16*cos(q.x*3.4);
+  vec2 cell=floor(q);
+  vec2 v=abs(fract(q)-.5);
+  float rim=smoothstep(.41,.50,max(v.x,v.y));
+  rim*=smoothstep(.10,.70,hash(vec3(cell,3.0))+.18*sin(q.y*4.1));
+  color=mix(vec3(.095,.043,.061),vec3(.52,.13,.035),rim);
+  EMISSION=vec3(.55,.075,.008)*rim*.58;
+ } else {
+  EMISSION=paint.rgb*glow*0.30;
+ }
  ALBEDO=color*0.70;
  ROUGHNESS=0.68;
  METALLIC=metal*0.15;SPECULAR=0.22;
- EMISSION=paint.rgb*glow*0.30;
 }

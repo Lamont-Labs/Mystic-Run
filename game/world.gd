@@ -10,6 +10,7 @@ const CourseProfile=preload("res://core/course_profile.gd")
 const AssetDistricts=preload("res://game/asset_districts.gd")
 const Biomes=preload("res://core/biome_progression.gd")
 const LivingScenery=preload("res://game/living_scenery.gd")
+const RideAtmosphere=preload("res://game/ride_atmosphere.gd")
 const VISTAS=[
 preload("res://assets/environment/living-world/castle_vista.jpg"),
 preload("res://assets/environment/living-world/wilds_vista.jpg"),
@@ -30,6 +31,10 @@ var current_theme: String = "knight"
 var materials: Dictionary = {}
 var machine: Node3D
 var dust: MultiMeshInstance3D
+var dust_material: ShaderMaterial
+var ride: Node3D
+var high_detail: bool = true
+const MOTE_TINTS := ["ffe2a6","9cf8c9","ffac76"]
 var elapsed: float = 0.0
 var course_bend: float = 0.0
 var flat_course: bool = false
@@ -66,8 +71,9 @@ func configure() -> void:
 		"metal":_paint("65b9d2",.35),"gold":_paint("ffce63",.24),
 		"amber":_paint("ffcc4e",.10,.55),"teal":_paint("4ee3cc",.10,.70),
 		"violet":_paint("c17aff",.10,.70),"red":_paint("ff6c7f",.10,.65),
-		"roof":_paint("ff7e8b"),"grass":_paint("67d39a"),"leaves":_paint("99e79a"),"pink":_paint("ffadd6"),"void":_paint("599ac8"),"road":_paint("d9b58b"),"road_alt":_paint("d3ae83"),
+		"roof":_paint("ff7e8b"),"grass":_paint("67d39a"),"leaves":_paint("99e79a"),"pink":_paint("ffadd6"),"void":_paint("599ac8"),"road":_paint("d9b58b"),"road_alt":_paint("d3ae83"),"lava_seam":_paint("48252b"),
 	}
+	materials.lava_seam.set_shader_parameter("lava_seam",true)
 	materials.road.set_shader_parameter("pavement",true)
 	materials.road_alt.set_shader_parameter("pavement",true)
 	for kind in ["knight", "gargoyle", "witch"]:
@@ -90,6 +96,9 @@ func configure() -> void:
 	_build_lanterns()
 	_build_sky_props()
 	_build_living_world()
+	ride=RideAtmosphere.new()
+	add_child(ride)
+	ride.configure()
 
 func _build_living_world() -> void:
 	living=LivingScenery.new()
@@ -154,17 +163,32 @@ func _chunk_mesh(kind: String, variant:int=0) -> MeshInstance3D:
 			b.armor(Vector3(side*4.9,-1.4,z),Vector3(.7,2.7,1.2),materials.stone,.8)
 			b.box(Vector3(side*3.4,-1.55,z),Vector3(3.0,.34,.55),materials.dark,Vector3(0,0,side*.25))
 			b.armor(Vector3(side*4.20,.075,z),Vector3(.34,.06,.62),materials.gold)
-		for z in [-5.0,-17.0]:
-			b.cylinder(Vector3(side*5.16,2.15,z),.07,4.3,materials.metal,1.0,Vector3.ZERO,8)
-			b.armor(Vector3(side*5.16,3.70,z),Vector3(.42,.67,.42),materials.dark)
-			b.armor(Vector3(side*5.16,3.70,z),Vector3(.30,.46,.30),accent)
-			b.cylinder(Vector3(side*5.16,4.16,z),.23,.48,materials.gold,0.0,Vector3.ZERO,6)
-		b.box(Vector3(side*4.48,.10,-12),Vector3(.055,.055,24),accent)
-		b.box(Vector3(side*4.73,-.04,-12),Vector3(.43,.50,24),materials.metal)
-		for z in [-3.0,-9.0,-15.0,-21.0]:
-			b.armor(Vector3(side*4.74,.53,z),Vector3(.23,1.14,.28),materials.gold,.75)
-			b.box(Vector3(side*4.74,.88,z-1.4),Vector3(.06,.07,3.0),materials.metal)
-		if kind=="knight" and variant not in [1,3]:
+		# Layered, biome-specific parapets outside the obstacle corridor.
+		if kind=="knight":
+			for strip in range(8):
+				var z:float=-1.5-float(strip)*3.0
+				b.armor(Vector3(side*4.78,.31,z),Vector3(.45,.66,2.97),materials.stone,.92)
+				b.box(Vector3(side*4.78,.66,z),Vector3(.57,.095,2.96),materials.pale)
+				if strip%2==0:
+					b.armor(Vector3(side*4.78,.89,z),Vector3(.58,.48,.79),materials.dark,.96)
+					b.box(Vector3(side*4.78,1.13,z),Vector3(.56,.06,.75),materials.pale)
+		elif kind=="gargoyle":
+			for strip in range(8):
+				var z:float=-1.5-float(strip)*3.0
+				var h:float=.37+float((strip+variant)%3)*.12
+				b.armor(Vector3(side*4.74,h*.38,z),Vector3(.47,h,2.83),materials.dark,.90)
+				b.armor(Vector3(side*4.78,h*.87,z),Vector3(.51,.17,2.65),materials.stone,.90)
+				if strip%2==1:
+					b.sphere(Vector3(side*4.94,h+.14,z+.25),Vector3(.37,.19,.52),materials.grass,8)
+		else:
+			for strip in range(8):
+				var z:float=-1.5-float(strip)*3.0
+				var h:float=.39+float((strip+variant*2)%4)*.11
+				b.armor(Vector3(side*4.76,h*.36,z),Vector3(.54,h,2.79),materials.dark,.86)
+				b.armor(Vector3(side*4.82,h*.88,z+.34),Vector3(.42,.20,1.53),materials.stone,.72)
+				if strip%3==0:
+					b.box(Vector3(side*4.67,h*.74,z+.28),Vector3(.022,.061,1.00),accent)
+		if kind=="knight" and variant in [0,2]:
 			b.armor(Vector3(side*5.90,3.25,-12),Vector3(.90,6.5,1.5),materials.stone,.85)
 			b.armor(Vector3(side*5.90,.25,-12),Vector3(1.55,.50,2.0),materials.metal)
 			b.armor(Vector3(side*5.90,6.5,-12),Vector3(1.20,.35,1.6),materials.gold)
@@ -186,18 +210,31 @@ func _chunk_mesh(kind: String, variant:int=0) -> MeshInstance3D:
 				b.cylinder(Vector3(side*6.6,.7+band*1.15,-12),.92,.13,materials.stone,1,Vector3.ZERO,8)
 			for crystal in range(3):
 				b.cylinder(Vector3(side*(5.5+crystal*.4),1+crystal*.3,-6-crystal*3),.22,2+crystal*.4,materials.red,0,Vector3(0,0,side*.25),5)
-			b.box(Vector3(side*7,-1.7,-12),Vector3(3,.12,24),materials.red)
+			b.box(Vector3(side*7.55,-2.35,-12),Vector3(2.5,.08,24),materials.lava_seam)
 	if kind=="knight" and variant==0:
 		_arch(b,-12,5.9,6.8,materials.pale,.22)
 		_arch(b,-11.7,5.9,6.7,materials.gold,.055)
 	if kind=="witch":
 		b.ring(Vector3(0,.053,-12),1.7,.016,accent)
 		b.ring(Vector3(0,.054,-12),2.0,.012,materials.gold)
-	_decorate_piece(b,variant,accent)
+	_decorate_piece(b,variant,accent,kind)
 	return b.build()
 
 
-func _decorate_piece(b:RefCounted,variant:int,accent:Material) -> void:
+func _decorate_piece(b:RefCounted,variant:int,accent:Material,kind:String) -> void:
+	if kind!="knight":
+		# Distinct shoulder markers, rather than cathedral arches in a forest.
+		if variant in [2,3,4]:
+			for side in [-1.0,1.0]:
+				var x:float=side*(7.4 if variant==3 else 6.8)
+				var h:float=1.8+float(variant)*.40
+				b.armor(Vector3(x,.14,-13),Vector3(1.42,.28,1.29),materials.dark,.9)
+				b.cylinder(Vector3(x,h*.45,-13),.47,h,materials.stone,.56,Vector3(0,0,side*.13),8)
+				if kind=="gargoyle":
+					b.sphere(Vector3(x,h*.92,-12.95),Vector3(1.25,.43,1.20),materials.grass,10)
+				else:
+					b.cylinder(Vector3(x,h*.95,-12.7),.25,.77,accent,0,Vector3(0,0,side*.22),5)
+		return
 	# All pieces share the same 24 m deck, width and elevation contract.
 	# Architecture changes the silhouette without entering the playable corridor.
 	match variant:
@@ -244,6 +281,7 @@ func set_theme(kind: String) -> void:
 func update(distance: float, delta: float) -> void:
 	elapsed += delta
 	_update_biomes(distance)
+	materials.lava_seam.set_shader_parameter("lava_flow",0.0 if reduced_motion else .24)
 	course_bend=sin(distance/145.0)*2.2
 	for mat in materials.values():
 		mat.set_shader_parameter("bend",course_bend)
@@ -278,14 +316,31 @@ func update(distance: float, delta: float) -> void:
 		bird.rotation.z=sin(t*5.0+i)*.15
 	districts.update_scenery(distance,delta,flat_course,reduced_motion,not secret_theme.is_empty())
 	living.advance(distance,elapsed,flat_course,reduced_motion,biome_progression and secret_theme.is_empty())
+	ride.advance(distance,elapsed,reduced_motion,high_detail,biome_progression and secret_theme.is_empty() and not flat_course,biome_state)
 	districts.visible=not biome_progression
 	if is_instance_valid(machine):
 		machine.rotation.z = sin(elapsed * 0.08) * 0.12
 		machine.rotation.y = elapsed * 0.02
 	if is_instance_valid(dust):
-		for index in range(dust.multimesh.instance_count):
-			var at := Vector3(sin(index * 21.7) * 8.0, 0.5 + fposmod(index * 1.79 + elapsed * 0.10, 6.5), 12.0 - fposmod(index * 7.23 - distance * 0.7, 110.0))
-			dust.multimesh.set_instance_transform(index, Transform3D(Basis(), at))
+		dust.visible=not reduced_motion
+		if dust.visible:
+			var living_fx:=biome_progression and secret_theme.is_empty()
+			dust.multimesh.visible_instance_count=45 if high_detail else 24
+			for index in range(dust.multimesh.visible_instance_count):
+				dust.multimesh.set_instance_transform(index,_mote_transform(index,distance,living_fx))
+
+
+func _mote_transform(index:int,distance:float,living_fx:bool) -> Transform3D:
+	var z:=12.0-fposmod(index*7.23-distance*.73,110.0)
+	if not living_fx:
+		return Transform3D(Basis(),Vector3(sin(index*21.7)*8.0,.5+fposmod(index*1.79+elapsed*.10,6.5),z))
+	var side:=-1.0 if index%2==0 else 1.0
+	var d:=maxf(0.0,distance-z)
+	var x:=CourseProfile.lateral_at(d,distance)+side*(5.45+fposmod(index*2.19,6.3)+sin(elapsed*.65+index)*.32)
+	var local_y:=fposmod(index*1.37+elapsed*(.22+float(biome_state.index)*.11),4.8)
+	var basis:=Basis().scaled(Vector3(.78,1.2,3.1) if biome_state.index==0 else Vector3(1.12,1.8,1.12) if biome_state.index==2 else Vector3.ONE*1.24)
+	return Transform3D(basis,Vector3(x,CourseProfile.height_at(d)+.44+local_y,z))
+
 
 func _update_biomes(distance:float) -> void:
 	var active:bool=biome_progression and secret_theme.is_empty()
@@ -302,6 +357,8 @@ func _update_biomes(distance:float) -> void:
 		materials[key].set_shader_parameter("next_biome",float(biome_state.next))
 		materials[key].set_shader_parameter("biome_blend",biome_state.blend)
 	if not active:
+		if is_instance_valid(dust_material):
+			dust_material.set_shader_parameter("paint",Color("ffcc4e"))
 		if living_was_active:
 			for key in {"stone":"b4a0dc","dark":"6466b2","roof":"ff7e8b","metal":"65b9d2"}:
 				materials[key].set_shader_parameter("paint",Color({"stone":"b4a0dc","dark":"6466b2","roof":"ff7e8b","metal":"65b9d2"}[key]))
@@ -311,7 +368,7 @@ func _update_biomes(distance:float) -> void:
 	vista_material.set_shader_parameter("current_vista",VISTAS[int(biome_state.index)])
 	vista_material.set_shader_parameter("next_vista",VISTAS[int(biome_state.next)])
 	vista_material.set_shader_parameter("blend",biome_state.blend)
-	vista_material.set_shader_parameter("drift",sin(distance/310.0)*.012)
+	vista_material.set_shader_parameter("drift",0.0 if reduced_motion else sin(distance/310.0)*.012)
 	var palette:Array=[
 		{"stone":"b4a5a1","dark":"655e78","roof":"b66a73","metal":"9c9fac"},
 		{"stone":"719280","dark":"3c5951","roof":"578e72","metal":"6faca0"},
@@ -319,9 +376,9 @@ func _update_biomes(distance:float) -> void:
 	for key in palette[0]:
 		var color:Color=Color(palette[int(biome_state.index)][key]).lerp(Color(palette[int(biome_state.next)][key]),float(biome_state.blend))
 		materials[key].set_shader_parameter("paint",color)
-	if is_instance_valid(dust):
-		var color:Color=Color(["ffe2a6","9cf8c9","ffac76"][int(biome_state.index)])
-		dust.multimesh.mesh.material.set_shader_parameter("paint",color)
+	if is_instance_valid(dust_material):
+		var color:=Color(MOTE_TINTS[int(biome_state.index)]).lerp(Color(MOTE_TINTS[int(biome_state.next)]),float(biome_state.blend))
+		dust_material.set_shader_parameter("paint",color)
 
 
 func _build_horizon() -> void:
@@ -362,7 +419,8 @@ func _build_dust() -> void:
 	mesh.height = 0.036
 	mesh.radial_segments = 6
 	mesh.rings = 3
-	mesh.material = materials["amber"]
+	dust_material = _paint("ffcc4e",.1,.55)
+	mesh.material = dust_material
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh

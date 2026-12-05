@@ -2,6 +2,7 @@ extends SceneTree
 const Hero=preload("res://game/hero.gd")
 const World=preload("res://game/world.gd")
 const Biomes=preload("res://core/biome_progression.gd")
+const Course=preload("res://core/course_profile.gd")
 var checks:int=0
 var failures:Array[String]=[]
 
@@ -63,6 +64,48 @@ func run() -> void:
 			var landmark_station:float=maxf(0,station-node.position.z)
 			var corridor_x:float=preload("res://core/course_profile.gd").lateral_at(landmark_station,station)
 			check(absf(node.position.x-corridor_x)>9.0,"landmarks remain outside curved obstacle corridor")
+	for station in [0.0,36.0,155.0,156.0,381.0,384.0,768.0,1153.0,10000.0]:
+		world.update(station,.016)
+		check(world.ride.landmarks.size()==12 and world.ride.haze_nodes.size()==8,"near and haze pools remain bounded")
+		check(world.ride.visible,"endless runs show a near layer")
+		for i in range(world.ride.landmarks.size()):
+			var prop:MeshInstance3D=world.ride.landmarks[i]
+			if not prop.visible:continue
+			var at:float=station-prop.position.z
+			var local_x:float=prop.position.x-Course.lateral_at(at,station)
+			check(absf(local_x)>6.5,"roadside pieces stay clear of the path, including curves")
+			check(prop.mesh==world.ride.hues[int(Biomes.sample(at).index)],"roadside selects biome at its station")
+			check(world.ride.banners[i].visible==(Biomes.sample(at).index==0),"cloth belongs only to Castle Heights")
+		for cloud in world.ride.haze_nodes:
+			if cloud.visible:
+				var at:float=maxf(0.0,station-cloud.position.z)
+				check(cloud.position.y+3.5<Course.height_at(at)-3.0,"haze is below the deck")
+		if world.dust.visible:
+			for i in range(world.dust.multimesh.visible_instance_count):
+				var mote:Vector3=world._mote_transform(i,station,true).origin
+				var at:float=maxf(0.0,station-mote.z)
+				check(absf(mote.x-Course.lateral_at(at,station))>5.0,"ambient motes stay outside cue lanes")
+	check(world.dust_material!=world.materials["amber"],"particle tint cannot recolor pickups")
+	world.update(80,0)
+	var near_before:Vector3=world.ride.landmarks[7].position
+	var haze_before:Vector3=world.ride.haze_nodes[5].position
+	world.update(81,0)
+	check(is_equal_approx(world.ride.landmarks[7].position.z-near_before.z,1.0),"near props pass at player speed")
+	check(is_equal_approx(world.ride.haze_nodes[5].position.z-haze_before.z,.38),"haze drifts at a slower rate")
+	world.high_detail=false
+	world.update(81,.016)
+	check(world.dust.multimesh.visible_instance_count==24 and not world.ride.haze_nodes[0].visible,"standard graphics lowers ambient render cost")
+	world.high_detail=true
+	world.reduced_motion=true
+	world.update(81,.016)
+	check(not world.ride.haze_nodes[0].visible and not world.dust.visible,"reduced motion hides atmospheric motion")
+	check(is_zero_approx(float(world.ride.cloth_material.get_shader_parameter("flutter"))),"reduced motion freezes flags")
+	world.secret_theme="knight"
+	world.update(81,.016)
+	check(not world.ride.visible,"secret routes keep their independent look")
+	world.secret_theme="";world.flat_course=true
+	world.update(81,.016)
+	check(not world.ride.visible,"practice keeps its independent look")
 	world.free()
 	if failures.is_empty():
 		print("FLUID_WORLD_PASS checks=",checks)
