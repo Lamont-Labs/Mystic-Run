@@ -47,6 +47,13 @@ func phrase(index: int, start: float) -> Array[Dictionary]:
 			_add(rows,"gap",1,35,start,shift)
 			_trail(rows,2,43,start,shift)
 			_add(rows,"beam",2,70,start,shift)
+	# Add a readable second beat rather than filling all three lanes at once.
+	# The first two phrases stay unchanged for new players.
+	if index>=2 and course!="training":
+		var beat_kind:String=["enemy","beam","barrier","drone"][posmod(index*3+shift,4)]
+		_add(rows,beat_kind,0,82,start,shift)
+		for i in range(3):_add(rows,"shard",2,81.0+i*2.6,start,shift)
+		rows.sort_custom(func(a,b):return float(a.at)<float(b.at))
 	return rows
 
 func _add(rows: Array[Dictionary], kind: String, lane: int, offset: float, start: float, shift: int) -> void:

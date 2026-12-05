@@ -58,7 +58,7 @@ var handoff_pairs: Array[String] = []
 var clock: float = 0.0
 var foot_clock: float = 0.0
 var impact_shake: float = 0.0
-var profile := {"schema":1,"controls_revision":2,"best":0.0,"runs":0,"relics":0,"history":[],"route_records":{},"selected_character":"knight","selected_course":"endless","practice_complete":false,"intro_lessons":0,"intro_dismissed":false,"settings":{"music":true,"sound":true,"vibration":true,"quality":true,"sensitivity":"normal","control_mode":"tilt","tilt_sensitivity":"normal","tilt_invert":false,"reduced_motion":false}}
+var profile := {"schema":1,"controls_revision":3,"best":0.0,"runs":0,"relics":0,"history":[],"route_records":{},"selected_character":"knight","selected_course":"endless","practice_complete":false,"intro_lessons":0,"intro_dismissed":false,"settings":{"music":true,"sound":true,"vibration":true,"quality":true,"sensitivity":"normal","control_mode":"lane_swipe","tilt_sensitivity":"normal","tilt_invert":false,"reduced_motion":false}}
 var lab_active: bool=false
 var lab_runner: String="knight"
 var lab_controls: String="lane_swipe"
@@ -351,6 +351,7 @@ func _menu_stage(delta: float) -> void:
 	world.set_gaps(menu_clear_rows,0);world.update(0,delta)
 	motor.position=Vector3.ZERO;motor.velocity=Vector3.ZERO
 	var active:Node3D=heroes[selected]
+	active.use_live_rig(false)
 	active.rotation=Vector3.ZERO;active.facing=.12;active.body.rotation.y=.12
 	active.moving=false;active.airborne=false;active.sliding=false;active.lean=0
 	active.animate(delta)
@@ -409,6 +410,7 @@ func _start_run() -> void:
 	previous_phase="running";total_handoffs=0;handoff_pairs.clear()
 	gestures.reset()
 	for hero in heroes.values():
+		hero.use_live_rig(true)
 		hero.sliding=false;hero.airborne=false;hero.moving=false;hero.lean=0
 		hero.airborne_velocity=0.0;hero.blocking=false;hero.defeated=false;hero.landing_spring=0.0
 		hero.facing=PI;hero.body.rotation.y=PI
@@ -421,7 +423,7 @@ func _start_run() -> void:
 	camera.look_at(Vector3(0,ground_y+1.45,-16))
 	countdown_left=0 if qa else 1.5
 	ui.countdown_text="READY"
-	ui.control_hint="SWIPE SIDEWAYS TO CHANGE LANE" if _swipe_steering() else "HOLD YOUR PHONE COMFORTABLY" if _control_mode()=="tilt" else "USE THE STEERING PAD"
+	ui.control_hint="SWIPE TO MOVE  ·  TAP TO ATTACK" if _swipe_steering() else "HOLD YOUR PHONE COMFORTABLY" if _control_mode()=="tilt" else "USE THE STEERING PAD"
 	ui.navigation.clear()
 	ui.set_mode("game" if qa else "countdown")
 	ui.guide_title="";ui.guide_detail="";ui.combat_ready=false;ui.combat_warning=false
@@ -432,7 +434,7 @@ func _start_run() -> void:
 	atmosphere.ambient_light_color=Color("fff1e8")
 	last_biome_chapter=-1
 	_select_character(selected)
-	_spawn_ahead();world.flat_course=course_id=="training";world.update(0,0);_update_rows(0)
+	_spawn_ahead();world.flat_course=course_id=="training";world.update(distance,0);_update_rows(0)
 	if course_id=="training" or guided_intro:_training_prompt()
 
 
@@ -483,6 +485,13 @@ func _physics_process(delta: float) -> void:
 	var lane_t:float=clampf(lane_elapsed/.18,0.0,1.0)
 	var t:float=lane_t*lane_t*lane_t*(lane_t*(lane_t*6.0-15.0)+10.0)
 	var desired_x:=lerpf(lane_from,float(LANES[lane]),t)
+	if _swipe_steering():
+		# Velocity-driven steering remains continuous when a second swipe arrives mid-step.
+		var remaining:float=float(LANES[lane])-motor.position.x
+		var goal_speed:float=signf(remaining)*minf(24.0,sqrt(2.0*270.0*absf(remaining)))
+		var step:float=move_toward(motor.velocity.x,goal_speed,270.0*delta)*delta
+		desired_x=float(LANES[lane]) if step*remaining>0 and absf(step)>=absf(remaining) else motor.position.x+step
+		if absf(remaining)<.008 and absf(step)<.08:desired_x=float(LANES[lane])
 	if _control_mode()=="tilt" and not qa:
 		var tilt_x:float=tilt.update(_motion_sample(),delta)
 		if tilt.available:
@@ -527,7 +536,7 @@ func _physics_process(delta: float) -> void:
 			ui.district_name=str(state.title);ui.district_left=4.0
 	var active: Node3D=heroes[selected]
 	active.motion.locomotion_rate=clampf(run_speed/16.0,.55,1.65)
-	active.moving=true;active.airborne=motor.position.y-ground_y>.10 or falling;active.airborne_velocity=motor.velocity.y;active.sliding=sliding_left>0;active.lean=motor.velocity.x*.035
+	active.moving=true;active.airborne=motor.position.y-ground_y>.10 or falling;active.airborne_velocity=motor.velocity.y;active.sliding=sliding_left>0;active.lean=clampf(motor.velocity.x*.046,-.88,.88)
 	active.animate(delta)
 	active.rotation.x=lerp_angle(active.rotation.x,atan(CourseProfile.grade_at(distance))*.7,1-exp(-delta*9)) if course_id!="training" else 0.0
 	hero_key.position=Vector3(motor.position.x+2.6,ground_y+3.5,3.0)
@@ -1045,8 +1054,8 @@ func _training_prompt() -> void:
 			ui.guide_title="%d / 6  ·  SWIPE %s"%[training_step+1,"LEFT" if training_step==0 else "RIGHT"]
 			ui.guide_detail="Swipe once to move one lane left." if training_step==0 else "Swipe right once to return to centre."
 		elif training_step==4:
-			ui.guide_title="5 / 6  ·  PRESS STRIKE"
-			ui.guide_detail="Use STRIKE when the sentinel’s target cue appears."
+			ui.guide_title="5 / 6  ·  TAP TO ATTACK"
+			ui.guide_detail="Tap the playfield when the sentinel’s target cue appears."
 	if training_step==4:
 		_add_row("enemy",lane,distance+(maxf(run_speed,18.5)*1.6 if guided_intro else 3.4))
 		rows[-1]["guided_target" if guided_intro else "practice_target"]=true
@@ -1116,6 +1125,9 @@ func _load_profile() -> void:
 				if values.get("control_mode") in ["tilt","thumb","swipe","lane_swipe"]:profile.settings.control_mode="thumb" if values.control_mode=="swipe" else values.control_mode
 				if values.get("tilt_sensitivity") in ["low","normal","high"]:profile.settings.tilt_sensitivity=values.tilt_sensitivity
 			if values is Dictionary and values.get("sensitivity") in ["low","normal","high"]:profile.settings.sensitivity=values.sensitivity
+			# Tilt was the old default. Existing Thumb and Swipe choices stay intact.
+			if int(parsed.get("controls_revision",0))<3 and profile.settings.control_mode=="tilt":
+				profile.settings.control_mode="lane_swipe"
 			if int(parsed.get("controls_revision",0))<2:profile.practice_complete=false;profile.intro_dismissed=false;profile.intro_lessons=0
 			break
 
@@ -1178,6 +1190,8 @@ func _apply_gesture(action: String) -> void:
 			var direction: int=-1 if action=="left" else 1
 			if _swipe_steering():_move_lane(direction)
 			else:_attack(direction)
+		"tap":
+			if _swipe_steering():_attack()
 		"jump":_jump()
 		"slide":_slide()
 
