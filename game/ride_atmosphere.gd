@@ -10,7 +10,7 @@ const RECYCLE := SLOTS * STEP
 const BACK := 16.0
 const HAZE_SLOTS := 8
 const SHOULDER := 6.9
-const HAZE_TINTS := ["f8e4cc", "95cfc7", "ea9478"]
+const HAZE_TINTS := ["8faeca", "679b8e", "bf7d7c"]
 
 var landmarks: Array[MeshInstance3D] = []
 var banners: Array[MeshInstance3D] = []
@@ -25,6 +25,8 @@ func configure() -> void:
 		hues.append(_build_roadside(zone))
 	cloth_material = ShaderMaterial.new()
 	cloth_material.shader = preload("res://assets/shaders/roadside_banner.gdshader")
+	cloth_material.set_shader_parameter("cloth_color", Color("263d5d"))
+	cloth_material.set_shader_parameter("thread_color", Color("dcb67e"))
 	var cloth := PlaneMesh.new()
 	cloth.orientation = PlaneMesh.FACE_Z
 	cloth.size = Vector2(1.0, 1.74)
@@ -69,9 +71,9 @@ func _material(hex: String, glow := 0.0) -> StandardMaterial3D:
 
 func _build_roadside(zone: int) -> ArrayMesh:
 	var g := Geo.new()
-	var stone := _material(["928683","446654","5a4752"][zone])
-	var trim := _material(["d9b576","85ad72","be8067"][zone])
-	var dark := _material(["594b5d","2d453e","38313f"][zone])
+	var stone := _material(["6885a2","446654","745765"][zone], .04)
+	var trim := _material(["c5a16e","85ad72","b67e6a"][zone], .13)
+	var dark := _material(["26394b","243d39","3b3045"][zone])
 	var light := _material(["ffe1a1","81e7bd","f49752"][zone], .36)
 	match zone:
 		0:
@@ -136,7 +138,7 @@ func advance(distance: float, clock: float, reduced: bool, high_detail: bool, en
 		banners[i].visible=zone==0
 	var use_haze:= high_detail and not reduced
 	var tint:=Color(HAZE_TINTS[int(state.index)]).lerp(Color(HAZE_TINTS[int(state.next)]),float(state.blend))
-	haze_material.set_shader_parameter("haze",Color(tint,.39))
+	haze_material.set_shader_parameter("haze",Color(tint,.28))
 	for i in range(HAZE_SLOTS):
 		var cloud:=haze_nodes[i]
 		cloud.visible=use_haze

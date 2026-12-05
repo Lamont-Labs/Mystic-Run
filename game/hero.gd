@@ -301,8 +301,9 @@ func sentinel() -> void:
 			child.material_override.set_shader_parameter("highlight_color",Color("ea5b88"))
 	if is_instance_valid(authored_mesh):
 		authored_mesh.material_override.set_shader_parameter("sentinel_palette",true)
-	if is_instance_valid(concept_sprite):
-		concept_sprite.modulate=Color("d7bcff")
+	# The enemy uses the same live silhouette as the other runners rather than
+	# changing between painted cards as it closes in.
+	use_live_rig(true)
 	set_meta("sentinel",true)
 
 

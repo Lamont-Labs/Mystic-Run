@@ -1,6 +1,7 @@
 extends SceneTree
 
 const World = preload("res://game/world.gd")
+const MOONFORGE_SKIES:={"knight":"castle_vigil.svg","gargoyle":"wilds_vigil.svg","witch":"ember_vigil.svg"}
 
 var checks := 0
 var failures: Array[String] = []
@@ -22,16 +23,16 @@ func _run() -> void:
 
 	_check(is_instance_valid(world.horizon_plate),
 		"The distant painted backdrop remains a non-colliding presentation layer")
-	_check(world.horizon_material.albedo_texture.resource_path.ends_with("knight_backdrop.jpg"),
+	_check(world.horizon_material.albedo_texture.resource_path.ends_with("/moonforge/"+MOONFORGE_SKIES.knight),
 		"The Knight theme starts with its own painted backdrop")
 	_check(world.chunks.size() == 11,
 		"Theme artwork keeps the existing bounded track-piece pool")
 
 	for character in ["gargoyle", "witch", "knight"]:
 		world.set_theme(character)
-		var expected: String = character + "_backdrop.jpg"
+		var expected: String = "/moonforge/"+MOONFORGE_SKIES[character]
 		_check(world.horizon_material.albedo_texture.resource_path.ends_with(expected),
-			character + " theme selects its matching generated backdrop")
+			character + " theme selects its matching original Moonforge backdrop")
 		_check(world.chunks.size() == 11,
 			character + " backdrop changes do not rebuild gameplay track chunks")
 

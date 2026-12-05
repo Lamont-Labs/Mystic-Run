@@ -5,6 +5,10 @@ const Progress=preload("res://core/progression.gd")
 const Secrets=preload("res://core/secret_catalog.gd")
 const Hero = preload("res://game/hero.gd")
 const LateLab = preload("res://core/late_run_lab.gd")
+const Glide=preload("res://core/aether_glide.gd")
+const GlideVisual=preload("res://game/aether_glide_visual.gd")
+const MOVE_NORMAL_SPEED:=24.0
+const HAZARD_READ_TIME:=1.65
 const World = preload("res://game/world.gd")
 const Hud = preload("res://game/hud.gd")
 const Geo = preload("res://game/geometry.gd")
@@ -18,6 +22,11 @@ const CourseProfile=preload("res://core/course_profile.gd")
 var core = Core.new()
 var world: Node3D
 var floor_body: StaticBody3D
+var glide_visual:Node3D
+var glide_live:=false
+var glide_entry_extra:=0.0
+var glide_spawned_start:float=-1.0
+var jump_ratio:=1.0
 var ground_y: float=0.0
 var tilt=Tilt.new()
 var tilt_warned: bool=false
@@ -170,6 +179,7 @@ func _ready() -> void:
 	world = World.new()
 	add_child(world)
 	world.configure()
+	glide_visual=GlideVisual.new();world.add_child(glide_visual);glide_visual.configure()
 	_setup_motor()
 	for kind in Core.CHARACTERS:
 		var hero = Hero.new()
@@ -206,18 +216,18 @@ func _setup_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("35b9ef")
-	sky_material.sky_horizon_color = Color("dcf6ff")
-	sky_material.ground_bottom_color = Color("72bfe7")
-	sky_material.ground_horizon_color = Color("c3eaff")
+	sky_material.sky_top_color = Color("10182f")
+	sky_material.sky_horizon_color = Color("455a79")
+	sky_material.ground_bottom_color = Color("283752")
+	sky_material.ground_horizon_color = Color("455a79")
 	sky_material.sky_curve = 0.22
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("fff1e8")
+	environment.ambient_light_color = Color("c2d8ed")
 	environment.ambient_light_energy = 0.30
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("b8eaff")
+	environment.fog_light_color = Color("334969")
 	environment.fog_light_energy = 0.80
 	environment.fog_density = 0.0009
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -248,7 +258,7 @@ func _setup_environment() -> void:
 	hero_key=hero_light
 	hero_light.position = Vector3(2.6,3.5,3.0)
 	hero_light.omni_range = 8.0
-	hero_light.light_energy = 0.20
+	hero_light.light_energy = 0.26
 	hero_light.light_color = Color("fff0db")
 	add_child(hero_light)
 	var rim := OmniLight3D.new()
@@ -256,7 +266,7 @@ func _setup_environment() -> void:
 	rim.position = Vector3(-2.5,3.2,-1.0)
 	rim.omni_range = 6.0
 	rim.light_color = Color("95dfff")
-	rim.light_energy = 0.12
+	rim.light_energy = 0.22
 	add_child(rim)
 
 
@@ -347,7 +357,8 @@ func _open_screen(screen: String, root: bool=false) -> void:
 
 
 func _menu_stage(delta: float) -> void:
-	world.visible=true;motor.visible=true;world.flat_course=true;world.biome_progression=false
+	world.visible=true;motor.visible=true;world.flat_course=true;world.biome_progression=true
+	glide_visual.advance(0.0,false,bool(profile.settings.reduced_motion))
 	world.set_gaps(menu_clear_rows,0);world.update(0,delta)
 	motor.position=Vector3.ZERO;motor.velocity=Vector3.ZERO
 	var active:Node3D=heroes[selected]
@@ -398,6 +409,8 @@ func _start_run() -> void:
 	lane=1;lane_from=0;lane_elapsed=.18
 	motor.position=Vector3(0,ground_y,0);motor.velocity=Vector3.ZERO;motor.set_collision_mask_value(1,true)
 	falling=false;fall_left=0;strike_buffer=0;jump_buffer=0;slide_buffer=0;coyote_left=0
+	glide_live=false;glide_entry_extra=0.0;glide_spawned_start=-1.0;jump_ratio=1.0
+	glide_visual.advance(starting_station,_glide_available(),bool(profile.settings.reduced_motion))
 	next_row=starting_station+LateLab.LEAD_IN if lab_active else 64.0
 	next_gate=180;row_index=LateLab.FIRST_PHRASE if lab_active else 0
 	distance=starting_station;core.distance_mm=roundi(starting_station*1000.0)
@@ -430,8 +443,8 @@ func _start_run() -> void:
 	ui.intro_active=guided_intro;ui.district_name="";ui.district_left=0
 	world.visible=true;motor.visible=true
 	world.biome_progression=course_id=="endless"
-	atmosphere.fog_light_color=Color("b8eaff")
-	atmosphere.ambient_light_color=Color("fff1e8")
+	atmosphere.fog_light_color=Color("334969")
+	atmosphere.ambient_light_color=Color("c2d8ed")
 	last_biome_chapter=-1
 	_select_character(selected)
 	_spawn_ahead();world.flat_course=course_id=="training";world.update(distance,0);_update_rows(0)
@@ -466,20 +479,37 @@ func _physics_process(delta: float) -> void:
 	core.set_speed(run_speed)
 	core.step()
 	distance=core.distance_mm/1000.0
+	var was_gliding:=glide_live
+	glide_live=_glide_available() and Glide.active_at(distance)
+	if glide_live!=was_gliding:
+		gestures.reset()
+		jump_buffer=0.0;slide_buffer=0.0;strike_buffer=0.0
+		sliding_left=0.0;power_left=0.0;attack_age=10.0;coyote_left=0.0
+		motor.velocity.y=0.0;jump_ratio=1.0
+		if glide_live:
+			glide_entry_extra=clampf(motor.position.y-ground_y,0.0,2.0)
+			_sound("handoff",1.06)
+		else:glide_entry_extra=0.0
 	var surface:float=CourseProfile.height_at(distance) if course_id!="training" else 0.0
 	motor.position.y+=surface-ground_y
 	ground_y=surface;floor_body.position.y=surface
 	floor_body.force_update_transform()
-	sliding_left=maxf(0,sliding_left-delta);power_left=maxf(0,power_left-delta);attack_age+=delta
+	sliding_left=maxf(0,sliding_left-delta*_move_ratio());power_left=maxf(0,power_left-delta);attack_age+=delta
 	jump_buffer=maxf(0,jump_buffer-delta);slide_buffer=maxf(0,slide_buffer-delta)
 	coyote_left=.10 if motor.is_on_floor() else maxf(0,coyote_left-delta)
-	var gravity:=27.0 if motor.velocity.y>0 else 31.0
-	if not motor.is_on_floor():motor.velocity.y-=gravity*delta
+	var gravity:float=(27.0 if motor.velocity.y>0 else 31.0)*jump_ratio*jump_ratio
+	if glide_live:
+		motor.velocity.y=0.0
+	elif was_gliding:
+		motor.position.y=ground_y+.005;motor.velocity.y=-.5
+	elif not motor.is_on_floor():
+		motor.velocity.y-=gravity*delta
 	elif motor.velocity.y<0:motor.velocity.y=-.5
-	if jump_buffer>0 and coyote_left>0 and not falling:
-		motor.velocity.y=9.0;jump_buffer=0;coyote_left=0;sliding_left=0;qa_jump_count+=1
+	if jump_buffer>0 and coyote_left>0 and not falling and not glide_live:
+		jump_ratio=_move_ratio()
+		motor.velocity.y=9.0*jump_ratio;jump_buffer=0;coyote_left=0;sliding_left=0;qa_jump_count+=1
 		_training_action("jump")
-	if slide_buffer>0 and motor.is_on_floor():
+	if slide_buffer>0 and motor.is_on_floor() and not glide_live:
 		sliding_left=.72;slide_buffer=0;qa_slide_count+=1;_training_action("slide")
 	lane_elapsed=minf(.18,lane_elapsed+delta)
 	var lane_t:float=clampf(lane_elapsed/.18,0.0,1.0)
@@ -513,10 +543,13 @@ func _physics_process(delta: float) -> void:
 	motor.velocity.x=(desired_x-motor.position.x)/delta
 	motor.velocity.z=0
 	motor.move_and_slide()
+	if glide_live:
+		var age:=distance-float(Glide.window_at(distance).start)
+		motor.position.y=ground_y+Glide.height_at(distance)+glide_entry_extra*(1.0-smoothstep(0.0,9.0,age))
 	qa_peak_height=maxf(qa_peak_height,motor.position.y-ground_y)
 	var capsule: CapsuleShape3D=collider.shape
 	capsule.height=.9 if sliding_left>0 else 1.8;collider.position.y=capsule.height*.5
-	if strike_buffer>0:
+	if strike_buffer>0 and not glide_live:
 		strike_buffer=maxf(0,strike_buffer-delta)
 		_perform_attack()
 	combo_left=maxf(0,combo_left-delta)
@@ -526,27 +559,29 @@ func _physics_process(delta: float) -> void:
 	world.set_gaps(rows,distance)
 	world.flat_course=course_id=="training"
 	world.update(distance,delta)
+	glide_visual.advance(distance,_glide_available(),bool(profile.settings.reduced_motion))
 	if world.biome_progression:
 		var state:Dictionary=world.biome_state
-		var fogs:Array[Color]=[Color("d9c5b5"),Color("90beb0"),Color("ba897f")]
+		var fogs:Array[Color]=[Color("334969"),Color("3f6669"),Color("593e52")]
 		atmosphere.fog_light_color=fogs[int(state.index)].lerp(fogs[int(state.next)],float(state.blend))
-		atmosphere.ambient_light_color=Color("fff1e8").lerp(fogs[int(state.index)],.25)
+		atmosphere.ambient_light_color=Color("c2d8ed").lerp(fogs[int(state.index)],.22)
 		if last_biome_chapter!=int(state.chapter):
 			last_biome_chapter=int(state.chapter)
 			ui.district_name=str(state.title);ui.district_left=4.0
 	var active: Node3D=heroes[selected]
 	active.motion.locomotion_rate=clampf(run_speed/16.0,.55,1.65)
+	active.motion.air_rate=jump_ratio if not glide_live else .52
 	active.moving=true;active.airborne=motor.position.y-ground_y>.10 or falling;active.airborne_velocity=motor.velocity.y;active.sliding=sliding_left>0;active.lean=clampf(motor.velocity.x*.046,-.88,.88)
 	active.animate(delta)
 	active.rotation.x=lerp_angle(active.rotation.x,atan(CourseProfile.grade_at(distance))*.7,1-exp(-delta*9)) if course_id!="training" else 0.0
-	hero_key.position=Vector3(motor.position.x+2.6,ground_y+3.5,3.0)
-	hero_rim.position=Vector3(motor.position.x-2.5,ground_y+3.2,-1.0)
-	var target_height:float=ground_y+3.2+clampf(motor.position.y-ground_y,0,2)*.10
+	hero_key.position=Vector3(motor.position.x+2.6,motor.position.y+3.5,3.0)
+	hero_rim.position=Vector3(motor.position.x-2.5,motor.position.y+3.2,-1.0)
+	var target_height:float=ground_y+3.2+(Glide.height_at(distance)*.57 if glide_live else clampf(motor.position.y-ground_y,0,2)*.10)
 	var view_target:=Vector3(motor.position.x*.70,target_height,5.55)
 	camera.position=camera.position.lerp(view_target,1-exp(-delta*8))
 	camera.position.x=clampf(camera.position.x,motor.position.x-.9,motor.position.x+.9)
 	var ahead_height:float=CourseProfile.height_at(distance+18) if course_id!="training" else 0.0
-	camera.look_at(Vector3(motor.position.x*.50,1.45+lerpf(ground_y,ahead_height,.62),-16.0))
+	camera.look_at(Vector3(motor.position.x*.50,1.45+lerpf(ground_y,ahead_height,.62)+(Glide.height_at(distance+12.0)*.43 if glide_live else 0.0),-16.0))
 	var target_fov:float=_ride_fov()
 	camera.fov=lerpf(camera.fov,target_fov,1-exp(-delta*4))
 	impact_shake=maxf(0,impact_shake-delta*4)
@@ -566,7 +601,12 @@ func _physics_process(delta: float) -> void:
 	snapshot["speed_mps"]=run_speed;snapshot["elevation_m"]=ground_y
 	snapshot["tilt_position"]=tilt.filtered
 	snapshot["steering"]="SWIPE" if _swipe_steering() else "TILT" if _control_mode()=="tilt" and tilt.available else "THUMB"
-	snapshot["power_available"]=true
+	snapshot["power_available"]=not glide_live
+	snapshot["glide_active"]=glide_live
+	var approaching:Array[Dictionary]=[]
+	if _glide_available():approaching=Glide.upcoming_windows(distance,33.0)
+	snapshot["glide_soon"]=not glide_live and not approaching.is_empty() and float(approaching[0].start)>distance
+	snapshot["hazards"]=_hazard_cues()
 	snapshot["combo"]=combo;snapshot["secret"]=str(secret_state.get("title",""))
 	ui.update_session(snapshot,shards)
 	anchor.visible=false
@@ -591,10 +631,50 @@ func _physics_process(delta: float) -> void:
 		if qa_ticks>=qa_limit:_qa_finish()
 
 
+func _move_ratio() -> float:
+	# Keep approximately the same track reach from early to full speed.
+	return 1.0 if course_id=="training" else clampf(run_speed/MOVE_NORMAL_SPEED,.70,1.0)
+
+
+func _glide_available() -> bool:
+	return course_id=="endless" and not lab_active and not guided_intro and not falling and secret_state.is_empty() and core.phase in ["running","telegraph","committed"]
+
+
+func _hazard_cues() -> Array[Dictionary]:
+	var lanes:Dictionary={}
+	if glide_live or guided_intro or course_id=="training":return []
+	var lookahead:=run_speed*HAZARD_READ_TIME
+	for row in rows:
+		var kind:String=row.kind
+		if row.resolved or kind not in ["barrier","beam","gap"]:continue
+		var station:float=row.at
+		var ahead:=station-distance
+		if ahead<2.4 or ahead>lookahead:continue
+		var l:int=row.lane
+		if lanes.has(l) and float(lanes[l].ahead)<=ahead:continue
+		var y:=CourseProfile.height_at(station)+float({"barrier":1.66,"beam":2.55,"gap":.58}[kind])
+		var point:=Vector3(float(LANES[l])+CourseProfile.lateral_at(station,distance),y,-ahead)
+		if camera.is_position_behind(point):continue
+		lanes[l]={"kind":kind,"ahead":ahead,"lane":l,"point":camera.unproject_position(point)}
+	var result:Array[Dictionary]=[]
+	for l in range(3):
+		if lanes.has(l):result.append(lanes[l])
+	return result
+
+
 func _spawn_ahead() -> void:
 	if course_id=="training" or guided_intro:return
 	if not secret_state.is_empty():return
 	if not lab_active:_spawn_secret_gates()
+	if _glide_available():
+		for window in Glide.upcoming_windows(distance,150.0):
+			var station:float=window.start
+			if station<=glide_spawned_start:continue
+			glide_spawned_start=station
+			for reward in Glide.rewards_for(station):
+				if float(reward.station)>distance+2.0:
+					_add_row("shard",int(reward.lane),float(reward.station))
+					rows[-1].glide=true
 	if row_index==0:
 		var trail_start:float=maxf(22,next_row-42)
 		for offset in [0.0,3.0,6.0,9.0]:_add_row("shard",1,trail_start+offset)
@@ -604,6 +684,7 @@ func _spawn_ahead() -> void:
 			var finish:float=LateLab.FINISH if lab_active else Courses.get_course(course_id).length
 			if finish>0 and float(entry.at)>finish-LateLab.END_CLEARANCE:continue
 			if not lab_active and entry.kind!="shard" and _near_secret_entry(float(entry.at)):continue
+			if _glide_available() and Glide.blocks_hazard(float(entry.at)):continue
 			_add_row(str(entry.kind),int(entry.lane),float(entry.at))
 		row_index+=1;next_row+=Director.PHRASE_LENGTH
 
@@ -666,7 +747,7 @@ func _update_rows(delta: float) -> void:
 			continue
 		if kind in ["shard","artifact"]:
 			node.rotation.y += delta*(2.5 if kind=="shard" else 1.2)
-			node.position.y = sin(clock*2.6+float(row["at"]))*0.08
+			node.position.y = sin(clock*2.6+float(row["at"]))*0.08+(Glide.height_at(float(row.at)) if row.get("glide",false) else 0.0)
 		if kind == "enemy" and z>-55 and z<8:
 			node.threat_intensity=clampf(1.0-maxf(0,float(row.at)-distance)/(maxf(run_speed,18.5)*1.6),0,1)
 			node.animate(delta)
@@ -692,7 +773,7 @@ func _update_rows(delta: float) -> void:
 					_destroy_row(row)
 		if bool(row["resolved"]):
 			continue
-		if same_lane and kind == "shard" and absf(ahead) < 0.9 and (motor.position.y-ground_y) < 2.4:
+		if same_lane and kind == "shard" and absf(ahead) < 0.9 and (glide_live if row.get("glide",false) else not glide_live and (motor.position.y-ground_y) < 2.4):
 			if core.collect(int(row["id"])):
 				shards += 1
 				row["resolved"] = true
@@ -761,7 +842,7 @@ func _hurt(context: Dictionary = {}) -> void:
 
 
 func _attack(direction:int=1) -> void:
-	if ui.mode!="game" or core.phase not in ["running","telegraph","committed"]:return
+	if ui.mode!="game" or glide_live or core.phase not in ["running","telegraph","committed"]:return
 	strike_direction=direction;strike_buffer=.45
 	_perform_attack()
 
@@ -809,7 +890,7 @@ func _strike_trail() -> void:
 
 
 func _power() -> void:
-	if ui.mode!="game" or core.phase=="committed" or not core.use_power():return
+	if ui.mode!="game" or glide_live or core.phase=="committed" or not core.use_power():return
 	qa_powers+=1;power_left=.55;heroes[selected].power()
 	var radius:float={"knight":18.0,"gargoyle":15.0,"witch":24.0}[selected]
 	var hits:int=0
@@ -848,13 +929,13 @@ func _blink_destination() -> int:
 
 
 func _jump() -> void:
-	if ui.mode!="game" or core.phase in ["handoff","failed","completed"]:return
+	if ui.mode!="game" or glide_live or core.phase in ["handoff","failed","completed"]:return
 	if _try_secret_entry():return
 	jump_buffer=.18
 
 
 func _slide() -> void:
-	if ui.mode!="game" or core.phase in ["handoff","failed","completed"]:return
+	if ui.mode!="game" or glide_live or core.phase in ["handoff","failed","completed"]:return
 	slide_buffer=.20
 	if not motor.is_on_floor():motor.velocity.y=minf(motor.velocity.y,-14.0)
 	else:
