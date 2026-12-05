@@ -4,6 +4,7 @@ const Core = preload("res://core/run_core.gd")
 const Progress=preload("res://core/progression.gd")
 const Secrets=preload("res://core/secret_catalog.gd")
 const Hero = preload("res://game/hero.gd")
+const LateLab = preload("res://core/late_run_lab.gd")
 const World = preload("res://game/world.gd")
 const Hud = preload("res://game/hud.gd")
 const Geo = preload("res://game/geometry.gd")
@@ -58,6 +59,11 @@ var clock: float = 0.0
 var foot_clock: float = 0.0
 var impact_shake: float = 0.0
 var profile := {"schema":1,"controls_revision":2,"best":0.0,"runs":0,"relics":0,"history":[],"route_records":{},"selected_character":"knight","selected_course":"endless","practice_complete":false,"intro_lessons":0,"intro_dismissed":false,"settings":{"music":true,"sound":true,"vibration":true,"quality":true,"sensitivity":"normal","control_mode":"tilt","tilt_sensitivity":"normal","tilt_invert":false,"reduced_motion":false}}
+var lab_active: bool=false
+var lab_runner: String="knight"
+var lab_controls: String="lane_swipe"
+var lab_original_runner: String="knight"
+var lab_original_course: String="endless"
 var course_id: String="endless"
 var last_normal_course: String="endless"
 var director=Director.new()
@@ -328,6 +334,7 @@ func _sync_front() -> void:
 	ui.profile_data=profile.duplicate(true)
 	ui.profile_data["in_run"]=core.phase=="paused"
 	ui.profile_data["reset_error"]=profile_error
+	ui.profile_data["late_lab"]={"runner":lab_runner,"controls":lab_controls}
 	ui.selected=selected
 	ui.course_id=course_id
 	ui.refresh()
@@ -377,20 +384,26 @@ func _start_run() -> void:
 	starting_character=selected
 	if qa and selected=="gargoyle":qa_target_sequence=[1,2,0,2,1,0]
 	elif qa and selected=="witch":qa_target_sequence=[1,0,2,0,1,2]
-	var run_seed:=73129 if qa else (int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec()))
+	var run_seed:=LateLab.SEED if lab_active else 73129 if qa else (int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec()))
 	core.start(selected,run_seed)
 	core.character_locked=true
-	ground_y=0.0;floor_body.position.y=0.0
+	var starting_station:float=LateLab.START if lab_active else 0.0
+	ground_y=CourseProfile.height_at(starting_station) if lab_active else 0.0
+	floor_body.position.y=ground_y
+	floor_body.force_update_transform()
 	tilt.reset_calibration();tilt_warned=false;last_section=""
 	rng.seed=run_seed;fx_rng.seed=run_seed ^ 90871
 	director.configure(course_id,run_seed)
 	lane=1;lane_from=0;lane_elapsed=.18
-	motor.position=Vector3.ZERO;motor.velocity=Vector3.ZERO;motor.set_collision_mask_value(1,true)
+	motor.position=Vector3(0,ground_y,0);motor.velocity=Vector3.ZERO;motor.set_collision_mask_value(1,true)
 	falling=false;fall_left=0;strike_buffer=0;jump_buffer=0;slide_buffer=0;coyote_left=0
-	next_row=64;next_gate=180;row_index=0;distance=0;shards=0;defeated=0
+	next_row=starting_station+LateLab.LEAD_IN if lab_active else 64.0
+	next_gate=180;row_index=LateLab.FIRST_PHRASE if lab_active else 0
+	distance=starting_station;core.distance_mm=roundi(starting_station*1000.0)
+	shards=0;defeated=0
 	run_recorded=false;run_seconds=0;run_outcome="ended";failure_detail=""
 	sliding_left=0;power_left=0;attack_age=10;attack_token=-1
-	guided_intro=not qa and course_id=="endless" and not bool(profile.practice_complete) and not bool(profile.intro_dismissed)
+	guided_intro=not lab_active and not qa and course_id=="endless" and not bool(profile.practice_complete) and not bool(profile.intro_dismissed)
 	training_step=clampi(int(profile.intro_lessons),0,5) if guided_intro else 0
 	practice_finish_left=-1
 	previous_phase="running";total_handoffs=0;handoff_pairs.clear()
@@ -401,14 +414,14 @@ func _start_run() -> void:
 		hero.facing=PI;hero.body.rotation.y=PI
 		hero.motion.attack_clock=99;hero.motion.power_clock=99;hero.attack_time=0;hero.power_time=0
 		hero.animate(.2)
-	run_speed=Courses.speed_at(course_id,0,0)
-	camera.position=Vector3(0,3.2,5.55);camera.h_offset=0;camera.v_offset=0
+	run_speed=LateLab.SPEED if lab_active else Courses.speed_at(course_id,0,0)
+	camera.position=Vector3(0,ground_y+3.2,5.55);camera.h_offset=0;camera.v_offset=0
 	camera.fov=_ride_fov()
 	impact_shake=0
-	camera.look_at(Vector3(0,1.45,-16))
+	camera.look_at(Vector3(0,ground_y+1.45,-16))
 	countdown_left=0 if qa else 1.5
 	ui.countdown_text="READY"
-	ui.control_hint="HOLD YOUR PHONE COMFORTABLY" if profile.settings.control_mode=="tilt" else "USE THE STEERING PAD"
+	ui.control_hint="SWIPE SIDEWAYS TO CHANGE LANE" if _swipe_steering() else "HOLD YOUR PHONE COMFORTABLY" if _control_mode()=="tilt" else "USE THE STEERING PAD"
 	ui.navigation.clear()
 	ui.set_mode("game" if qa else "countdown")
 	ui.guide_title="";ui.guide_detail="";ui.combat_ready=false;ui.combat_warning=false
@@ -432,7 +445,7 @@ func _physics_process(delta: float) -> void:
 	clock+=delta
 	if ui.mode=="countdown":
 		heroes[selected].moving=false;heroes[selected].animate(delta)
-		if profile.settings.control_mode=="tilt":tilt.calibrate(_motion_sample())
+		if _control_mode()=="tilt":tilt.calibrate(_motion_sample())
 		countdown_left=maxf(0,countdown_left-delta)
 		motor.velocity=Vector3(0,-1,0);motor.move_and_slide()
 		var text:="READY" if countdown_left>.65 else "GO"
@@ -446,8 +459,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if qa:_qa_control()
 	run_seconds+=delta
-	run_speed=Courses.speed_at(course_id,distance,run_seconds)
-	if course_id!="training":run_speed=clampf(run_speed-CourseProfile.grade_at(distance)*3.0,17.0,24.0)
+	run_speed=LateLab.SPEED if lab_active else Courses.speed_at(course_id,distance,run_seconds)
+	if not lab_active and course_id!="training":run_speed=clampf(run_speed-CourseProfile.grade_at(distance)*3.0,17.0,24.0)
 	core.set_speed(run_speed)
 	core.step()
 	distance=core.distance_mm/1000.0
@@ -470,7 +483,7 @@ func _physics_process(delta: float) -> void:
 	var lane_t:float=clampf(lane_elapsed/.18,0.0,1.0)
 	var t:float=lane_t*lane_t*lane_t*(lane_t*(lane_t*6.0-15.0)+10.0)
 	var desired_x:=lerpf(lane_from,float(LANES[lane]),t)
-	if profile.settings.control_mode=="tilt" and not qa:
+	if _control_mode()=="tilt" and not qa:
 		var tilt_x:float=tilt.update(_motion_sample(),delta)
 		if tilt.available:
 			desired_x=lerpf(motor.position.x,tilt_x,1.0-exp(-delta*17.0))
@@ -481,7 +494,7 @@ func _physics_process(delta: float) -> void:
 		elif OS.get_name()=="Android" and tilt.missing_seconds>1.0 and not tilt_warned:
 			tilt_warned=true;ui.message("NO MOTION SENSOR · USE THE STEERING PAD",3.0)
 			if course_id=="training":_training_prompt()
-	if not qa and (profile.settings.control_mode!="tilt" or not tilt.available):
+	if not qa and not _swipe_steering() and (_control_mode()!="tilt" or not tilt.available):
 		if ui.thumb_pad.active:manual_steering=true
 		if manual_steering:
 			desired_x=clampf(motor.position.x+ui.thumb_pad.axis*8.5*delta,-Tilt.LIMIT,Tilt.LIMIT)
@@ -536,11 +549,14 @@ func _physics_process(delta: float) -> void:
 	if foot_clock>maxf(.22,3.8/run_speed) and motor.is_on_floor() and sliding_left<=0:
 		foot_clock=0;_sound("step",.95+fx_rng.randf()*.08)
 	var snapshot: Dictionary=core.snapshot()
-	snapshot["course_length"]=Courses.get_course(course_id).length
+	snapshot["course_length"]=LateLab.SPAN if lab_active else Courses.get_course(course_id).length
+	if lab_active:
+		snapshot["distance_mm"]=roundi(LateLab.metres(distance)*1000)
+		snapshot["lab_time_left"]=LateLab.time_left(distance)
 	snapshot["district"]=str(world.biome_state.title) if world.biome_progression else CourseProfile.section_at(distance) if course_id!="training" else "GUIDED PRACTICE"
 	snapshot["speed_mps"]=run_speed;snapshot["elevation_m"]=ground_y
 	snapshot["tilt_position"]=tilt.filtered
-	snapshot["steering"]="TILT" if profile.settings.control_mode=="tilt" and tilt.available else "THUMB"
+	snapshot["steering"]="SWIPE" if _swipe_steering() else "TILT" if _control_mode()=="tilt" and tilt.available else "THUMB"
 	snapshot["power_available"]=true
 	snapshot["combo"]=combo;snapshot["secret"]=str(secret_state.get("title",""))
 	ui.update_session(snapshot,shards)
@@ -548,7 +564,7 @@ func _physics_process(delta: float) -> void:
 	if course_id=="training" and practice_finish_left>=0:
 		practice_finish_left-=delta
 		if practice_finish_left<=0:run_outcome="practice";core.complete_run();_end_run();return
-	var length: float=Courses.get_course(course_id).length
+	var length: float=LateLab.FINISH if lab_active else Courses.get_course(course_id).length
 	if length>0 and distance>=length and core.complete_run():
 		run_outcome="clear";_end_run();return
 	if core.phase=="failed":
@@ -569,16 +585,16 @@ func _physics_process(delta: float) -> void:
 func _spawn_ahead() -> void:
 	if course_id=="training" or guided_intro:return
 	if not secret_state.is_empty():return
-	_spawn_secret_gates()
+	if not lab_active:_spawn_secret_gates()
 	if row_index==0:
 		var trail_start:float=maxf(22,next_row-42)
 		for offset in [0.0,3.0,6.0,9.0]:_add_row("shard",1,trail_start+offset)
 	while next_row<distance+150:
 		var phrase: Array[Dictionary]=director.phrase(row_index,next_row)
 		for entry in phrase:
-			var finish: float=Courses.get_course(course_id).length
-			if finish>0 and float(entry.at)>finish-18:continue
-			if entry.kind!="shard" and _near_secret_entry(float(entry.at)):continue
+			var finish:float=LateLab.FINISH if lab_active else Courses.get_course(course_id).length
+			if finish>0 and float(entry.at)>finish-LateLab.END_CLEARANCE:continue
+			if not lab_active and entry.kind!="shard" and _near_secret_entry(float(entry.at)):continue
 			_add_row(str(entry.kind),int(entry.lane),float(entry.at))
 		row_index+=1;next_row+=Director.PHRASE_LENGTH
 
@@ -677,21 +693,21 @@ func _update_rows(delta: float) -> void:
 		elif same_lane and kind=="artifact" and absf(ahead)<1.25 and (motor.position.y-ground_y)<2.5:
 			if not secret_state.is_empty() and core.collect(int(row.id)):
 				row.resolved=true;node.visible=false;_claim_secret_artifact()
-		elif same_lane and kind == "gap" and absf(ahead) < 1.8:
-			if (motor.position.y-ground_y) < 0.18 and core.phase in ["running","telegraph","committed"]:
+		elif kind == "gap":
+			if same_lane and absf(ahead) < 1.8 and (motor.position.y-ground_y) < 0.18 and core.phase in ["running","telegraph","committed"]:
 				row["edge_time"]=float(row.get("edge_time",0))+delta
 				if float(row.edge_time)<.075:continue
 				core.fail_run("fell_into_fracture")
 				failure_detail="A fracture opened beneath you. Jump or change lane before the edge."
 				falling=true;fall_left=.48;motor.set_collision_mask_value(1,false);motor.velocity.y=-5
 				row["resolved"] = true
-		elif same_lane and kind not in ["shard","gap","artifact","secret_gate"] and ahead < 0.65 and ahead > -0.7:
+			else:
+				# The grace window measures uninterrupted contact, not several brushes.
+				row["edge_time"]=0.0
+		elif same_lane and kind not in ["shard","artifact","secret_gate"] and ahead < 0.65 and ahead > -0.7:
 			var clear := (kind == "beam" and (sliding_left > 0.0 or (motor.position.y-ground_y) > 1.8)) or (kind == "barrier" and (motor.position.y-ground_y) > 1.10) or (kind == "enemy" and (motor.position.y-ground_y) > 2.1) or (kind == "drone" and (sliding_left > 0.0 or (motor.position.y-ground_y) > 2.1))
 			if not clear:
-				if kind == "gap" and core.phase in ["running","telegraph","committed"]:
-					core.fail_run("fell_into_fracture")
-				else:
-					_hurt(row)
+				_hurt(row)
 			row["resolved"] = true
 			if kind in ["enemy","drone","barrier"]:
 				core.retire_enemy(int(row["id"]))
@@ -722,7 +738,7 @@ func _destroy_row(row: Dictionary) -> void:
 
 func _hurt(context: Dictionary = {}) -> void:
 	if course_id=="training" or guided_intro:return
-	failure_detail={"enemy":"A sentinel caught you. Tap to strike when the target cue appears, or change lane.","drone":"A drone caught you. Slide beneath it or move to a clear lane.","barrier":"You hit a low barrier. Jump or change lane before contact.","beam":"An overhead beam caught you. Swipe down to slide."}.get(str(context.get("kind","")),"Your team ran out of health. Read the next opening and try again.")
+	failure_detail={"enemy":"A sentinel caught you. Use your strike control at the target cue, or change lane.","drone":"A drone caught you. Slide beneath it or move to a clear lane.","barrier":"You hit a low barrier. Jump or change lane before contact.","beam":"An overhead beam caught you. Swipe down to slide."}.get(str(context.get("kind","")),"Your team ran out of health. Read the next opening and try again.")
 	if power_left > 0.0 and selected in ["knight","witch"]:
 		return
 	if core.receive_damage():
@@ -742,7 +758,7 @@ func _attack(direction:int=1) -> void:
 
 
 func strike_cue_range() -> float:
-	# A cue is only active where a tap is accepted immediately or buffered safely.
+	# A cue is only active where a strike can land or be buffered safely.
 	return 13.0 if selected=="witch" else minf(11.0,5.1+maxf(run_speed,18.5)*.24)
 
 
@@ -888,23 +904,43 @@ func _intent(action: String, value: String="") -> void:
 			if Courses.ORDER.has(value):course_id=value;last_normal_course=value;profile.selected_course=value;_save_profile();_sync_front()
 		"character":
 			if ui.mode not in ["game","countdown","pause"] and core.phase!="paused" and Core.CHARACTERS.has(value):_select_character(value);profile.selected_character=value;_save_profile()
-		"start","restart":_start_run()
+		"start","restart":
+			if not lab_active:_start_run()
+		"lab_setup":
+			if ui.mode in ["routes","late_lab_results"]:
+				if ui.mode=="late_lab_results":
+					_leave_lab()
+					_open_screen("routes",true)
+				_open_screen("late_lab")
+		"lab_runner":
+			if ui.mode=="late_lab" and value in LateLab.RUNNERS:lab_runner=value;_sync_front()
+		"lab_controls":
+			if ui.mode=="late_lab" and value in LateLab.CONTROLS:lab_controls=value;_sync_front()
+		"lab_start":
+			if ui.mode=="late_lab":
+				lab_original_runner=selected;lab_original_course=course_id
+				lab_active=true;course_id="endless";_select_character(lab_runner);_start_run()
+		"lab_retry":
+			if lab_active and ui.mode=="late_lab_results":_start_run()
 		"practice":
 			if course_id!="training":last_normal_course=course_id
 			course_id="training";_start_run()
 		"power":_power()
+		"strike":
+			if _swipe_steering():_attack()
 		"pause":
 			if ui.mode in ["game","countdown"] and core.pause():
 				resume_mode=ui.mode;gestures.reset();ui.thumb_pad.reset()
-				ui.result_data={"distance":distance};_open_screen("pause",true)
+				ui.result_data={"distance":LateLab.metres(distance) if lab_active else distance,"lab":lab_active,"controls":_control_mode()};_open_screen("pause",true)
 		"resume":
 			if core.resume():
 				gestures.reset();ui.thumb_pad.reset();ui.navigation.clear()
-				if profile.settings.control_mode=="tilt":
+				if _control_mode()=="tilt":
 					tilt.reset_calibration();countdown_left=1.2;ui.set_mode("countdown")
 				else:ui.set_mode(resume_mode)
 		"home","results_routes","results_team":
 			if core.phase=="paused":return
+			_leave_lab()
 			if course_id=="training":course_id=last_normal_course
 			motor.position=Vector3.ZERO;_open_screen("home" if action=="home" else "team" if action=="results_team" else "routes",true)
 		"skip_intro":
@@ -926,11 +962,14 @@ func _intent(action: String, value: String="") -> void:
 		"back":
 			if ui.mode=="pause":_intent("resume")
 			elif ui.mode=="results":_intent("home")
+			elif ui.mode=="late_lab_results":_intent("lab_setup")
 			else:ui.go_back();gestures.reset();_sync_front()
 		"setting":
 			if profile.settings.get(value) is bool:profile.settings[value]=not profile.settings[value];ui.settings=profile.settings.duplicate(true);_apply_settings();_save_profile();_sync_front()
 		"control_mode":
-			profile.settings.control_mode="thumb" if profile.settings.control_mode=="tilt" else "tilt"
+			var modes:=["tilt","thumb","lane_swipe"]
+			profile.settings.control_mode=modes[(modes.find(profile.settings.control_mode)+1)%modes.size()]
+			gestures.reset();ui.thumb_pad.reset();manual_steering=false
 			_save_profile();_sync_front()
 		"tilt_sensitivity":
 			var values:Array=["low","normal","high"]
@@ -944,9 +983,25 @@ func _intent(action: String, value: String="") -> void:
 			gestures.sensitivity=profile.settings.sensitivity;_save_profile();_sync_front()
 
 
+func _leave_lab() -> void:
+	if not lab_active:return
+	lab_active=false;course_id=lab_original_course
+	_select_character(lab_original_runner)
+
+
 func _end_run() -> void:
 	if run_recorded:return
 	run_recorded=true
+	if lab_active:
+		gestures.reset()
+		ui.guide_title="";ui.guide_detail="";anchor.visible=false
+		ui.result_data={
+			"outcome":run_outcome,"distance":LateLab.metres(distance),
+			"elapsed":LateLab.metres(distance)/LateLab.SPEED,"hero":lab_runner,
+			"controls":lab_controls,"hits":run_damage,"detail":failure_detail
+		}
+		_open_screen("late_lab_results",true)
+		return
 	profile.selected_character=selected
 	gestures.reset()
 	ui.guide_title="";ui.guide_detail="";anchor.visible=false
@@ -985,6 +1040,13 @@ func _training_prompt() -> void:
 	if training_step<2 and profile.settings.control_mode=="tilt" and OS.get_name()=="Android" and not tilt_warned:
 		ui.guide_title="%d / 6  ·  %s"%[training_step+1,"TILT LEFT" if training_step==0 else "RETURN TO CENTRE"]
 		ui.guide_detail="Tilt gently left to move across the path." if training_step==0 else "Return your phone to the comfortable holding angle from the countdown."
+	if _swipe_steering():
+		if training_step<2:
+			ui.guide_title="%d / 6  ·  SWIPE %s"%[training_step+1,"LEFT" if training_step==0 else "RIGHT"]
+			ui.guide_detail="Swipe once to move one lane left." if training_step==0 else "Swipe right once to return to centre."
+		elif training_step==4:
+			ui.guide_title="5 / 6  ·  PRESS STRIKE"
+			ui.guide_detail="Use STRIKE when the sentinel’s target cue appears."
 	if training_step==4:
 		_add_row("enemy",lane,distance+(maxf(run_speed,18.5)*1.6 if guided_intro else 3.4))
 		rows[-1]["guided_target" if guided_intro else "practice_target"]=true
@@ -1051,7 +1113,7 @@ func _load_profile() -> void:
 			if parsed.get("intro_dismissed") is bool:profile.intro_dismissed=parsed.intro_dismissed
 			if parsed.get("intro_lessons") is int or parsed.get("intro_lessons") is float:profile.intro_lessons=clampi(int(parsed.intro_lessons),0,TRAINING.size())
 			if values is Dictionary:
-				if values.get("control_mode") in ["tilt","thumb","swipe"]:profile.settings.control_mode="thumb" if values.control_mode=="swipe" else values.control_mode
+				if values.get("control_mode") in ["tilt","thumb","swipe","lane_swipe"]:profile.settings.control_mode="thumb" if values.control_mode=="swipe" else values.control_mode
 				if values.get("tilt_sensitivity") in ["low","normal","high"]:profile.settings.tilt_sensitivity=values.tilt_sensitivity
 			if values is Dictionary and values.get("sensitivity") in ["low","normal","high"]:profile.settings.sensitivity=values.sensitivity
 			if int(parsed.get("controls_revision",0))<2:profile.practice_complete=false;profile.intro_dismissed=false;profile.intro_lessons=0
@@ -1059,6 +1121,7 @@ func _load_profile() -> void:
 
 
 func _save_profile(clear_backup:bool=false) -> bool:
+	if lab_active:return true
 	if testing and test_profile_root.is_empty():return true
 	var root := test_profile_root if testing else OS.get_user_data_dir()
 	var temporary := root+"/profile-v1.pending.json"
@@ -1098,18 +1161,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:_power()
 	if ui.mode!="game":return
 	var action: String=gestures.feed(event,get_viewport().get_visible_rect().size.x,clock)
+	_apply_gesture(action)
+
+
+func _control_mode() -> String:
+	return lab_controls if lab_active else profile.settings.control_mode
+
+
+func _swipe_steering() -> bool:
+	return _control_mode()=="lane_swipe"
+
+
+func _apply_gesture(action: String) -> void:
 	match action:
-		"left":_attack(-1)
-		"right":_attack(1)
+		"left","right":
+			var direction: int=-1 if action=="left" else 1
+			if _swipe_steering():_move_lane(direction)
+			else:_attack(direction)
 		"jump":_jump()
 		"slide":_slide()
 
 
 func _gesture(direction: Vector2) -> void:
 	if direction.length()<30:return
-	if absf(direction.x)>absf(direction.y):_attack(1 if direction.x>0 else -1)
-	elif direction.y<0:_jump()
-	else:_slide()
+	_apply_gesture(("right" if direction.x>0 else "left") if absf(direction.x)>absf(direction.y) else ("jump" if direction.y<0 else "slide"))
 
 
 func _move_lane(direction: int) -> void:
