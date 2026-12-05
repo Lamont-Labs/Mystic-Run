@@ -39,8 +39,8 @@ void fragment(){
  float star_radius=r0*r1*sin(sector)/(r1*sin(sector-local_angle)+r0*sin(local_angle));
  float star=1.0-smoothstep(star_radius,star_radius+0.018,length(p));
  float trim=clamp(edge+hem+star,0.0,1.0);
- vec3 fabric=cloth_color.rgb*folds*(1.0+weave*fine*.11);
- vec3 thread=vec3(.75,.56,.33)*(.91+weave*fine*.09);
+ vec3 fabric=cloth_color.rgb*folds*(1.0+weave*fine*.058);
+ vec3 thread=vec3(.75,.56,.33)*(.91+weave*fine*.052);
  ALBEDO=mix(fabric,thread,trim*.89);
  METALLIC=0.0;
  ROUGHNESS=0.78;
