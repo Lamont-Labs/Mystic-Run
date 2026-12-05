@@ -201,7 +201,8 @@ func _home() -> void:
 	var course:=Courses.get_course(course_id)
 	_button(content,"choose_course",course.title+"   ›","navigate","routes",false,96)
 	_button(actions,"play","LET’S RUN!","start","",true,104)
-	var note:=_text(actions,str(profile.get("settings",{}).get("control_mode","tilt")).to_upper()+" TO STEER  ·  SWIPE LEFT / RIGHT TO STRIKE",17,MUTED)
+	var control_mode:=str(profile.get("settings",{}).get("control_mode","tilt"))
+	var note:=_text(actions,"SWIPE TO STEER  ·  BUTTON TO STRIKE" if control_mode=="lane_swipe" else control_mode.to_upper()+" TO STEER  ·  SWIPE LEFT / RIGHT TO STRIKE",17,MUTED)
 	note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 
 func _team() -> void:
@@ -266,11 +267,12 @@ func _settings() -> void:
 	_heading("MAKE IT YOURS","SETTINGS")
 	var controls:Dictionary=profile.get("settings",{})
 	_text(content,"MOVEMENT",19,GOLD)
-	_button(content,"control_mode","STEERING  /  "+str(controls.get("control_mode","tilt")).to_upper(),"control_mode")
+	var steering:=str(controls.get("control_mode","tilt"))
+	_button(content,"control_mode","STEERING  /  "+("SWIPE" if steering=="lane_swipe" else steering.to_upper()),"control_mode")
 	_button(content,"tilt_sensitivity","TILT SENSITIVITY  /  "+str(controls.get("tilt_sensitivity","normal")).to_upper(),"tilt_sensitivity")
 	_button(content,"tilt_invert","INVERT TILT  /  "+("ON" if controls.get("tilt_invert",false) else "OFF"),"setting","tilt_invert")
 	if profile.get("in_run",false):_button(content,"recenter","RECENTER TILT & CONTINUE","recenter")
-	_text(content,"Tilt to steer, or choose THUMB and hold the steering pad. Horizontal swipes always attack; they never change lane. Recenter through Pause when you change your grip.",23,MUTED)
+	_text(content,"Choose TILT, THUMB, or SWIPE. In SWIPE mode, sideways swipes move one lane and STRIKE attacks. In other modes, sideways swipes attack.",23,MUTED)
 	var settings: Dictionary=profile.get("settings",{})
 	for item in [["music","MUSIC"],["sound","SOUND EFFECTS"],["vibration","HAPTIC FEEDBACK"],["quality","GRAPHICS"],["reduced_motion","REDUCED MOTION"]]:
 		var value: bool=settings.get(item[0],true)
@@ -284,7 +286,7 @@ func _settings() -> void:
 
 func _howto() -> void:
 	_heading("KEEP THE RUN ALIVE","HOW TO PLAY")
-	for item in [["TILT OR THUMB TO STEER","Tilt gently across the path, or hold the steering pad at the lower left. Choose your preferred control in Settings."],["SWIPE UP / DOWN","Up jumps over barriers and gaps. Down slides beneath overhead beams."],["SWIPE LEFT / RIGHT TO STRIKE","Swipe across the open play area when the enemy cue lights up. Both directions attack. There is no basic attack button. Taps do not attack."],["THE SPECIAL BUTTON","Sunburst, Stone Pop and Starfall are ready from the start. Press SPECIAL for your character’s combat move; the ring shows its recharge."],["UNLOCK SECRET ABILITIES","Earn 60 mastery XP with a runner to unlock Sunbreak, Skyglide or Riftwalk. They are separate from combat specials. Every runner can finish ordinary routes before unlocking an ability."],["OPEN A SECRET ROUTE","Steer into your marked portal lane and swipe up when close. Your unlocked ability opens a distinct 96-metre area. Follow the stars and steer into its treasure. Every level has a different treasure for each runner."],["BUILD YOUR COLLECTION","There are nine treasures and fourteen badges in Journal. XP comes from ordinary running, relics, defeated enemies and expedition clears. Guided practice earns no mastery."]]:
+	for item in [["CHOOSE HOW TO STEER","Tilt gently across the path, hold the steering pad, or choose SWIPE to change lanes with sideways swipes."],["SWIPE UP / DOWN","Up jumps over barriers and gaps. Down slides beneath overhead beams."],["STRIKE AT THE CUE","In SWIPE mode press STRIKE. With TILT or THUMB, swipe sideways across the open play area to attack."],["THE SPECIAL BUTTON","Sunburst, Stone Pop and Starfall are ready from the start. Press SPECIAL for your character’s combat move; the ring shows its recharge."],["UNLOCK SECRET ABILITIES","Earn 60 mastery XP with a runner to unlock Sunbreak, Skyglide or Riftwalk. They are separate from combat specials. Every runner can finish ordinary routes before unlocking an ability."],["OPEN A SECRET ROUTE","Steer into your marked portal lane and swipe up when close. Your unlocked ability opens a distinct 96-metre area. Follow the stars and steer into its treasure. Every level has a different treasure for each runner."],["BUILD YOUR COLLECTION","There are nine treasures and fourteen badges in Journal. XP comes from ordinary running, relics, defeated enemies and expedition clears. Guided practice earns no mastery."]]:
 		var card:=_panel(content);_text(card,item[0],30,ACCENTS[selected],true);_text(card,item[1],25,MUTED)
 	if profile.get("in_run",false):_button(actions,"back_to_run","CONTINUE RUN","resume","",true,94)
 	else:_button(actions,"practice","TRY GUIDED PRACTICE","practice","",true,94)

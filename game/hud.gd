@@ -84,6 +84,9 @@ func _ready() -> void:
 	var power:=SpecialButton.new();power.font=ui_font;power.add_theme_stylebox_override("normal",_style(false,true));power.add_theme_stylebox_override("pressed",_style(true,true));power.add_theme_stylebox_override("disabled",_style(false,true))
 	power.pressed.connect(func():intent.emit("power",""));add_child(power);game_buttons.power=power
 	thumb_pad=Pad.new();thumb_pad.font=ui_font;add_child(thumb_pad)
+	var strike:=Button.new();strike.text="STRIKE";strike.add_theme_font_override("font",ui_font);strike.add_theme_font_size_override("font_size",25)
+	strike.add_theme_stylebox_override("normal",_style(false));strike.add_theme_stylebox_override("pressed",_style(true))
+	strike.pressed.connect(func():intent.emit("strike",""));add_child(strike);game_buttons.strike=strike
 	var skip:=Button.new();skip.text="SKIP";skip.add_theme_font_override("font",ui_font);skip.add_theme_font_size_override("font_size",18);skip.add_theme_stylebox_override("normal",_style(false));skip.pressed.connect(func():intent.emit("skip_intro",""));add_child(skip);game_buttons.skip_intro=skip
 	front=FrontEnd.new();front.title_font=title_font;front.body_font=ui_font;front.portraits=portraits;add_child(front);front.intent.connect(func(a:String,v:String):intent.emit(a,v))
 	_layout();refresh()
@@ -116,6 +119,7 @@ func _layout() -> void:
 	game_buttons.power.position=Vector2(w-180,h-bottom_pad-178);game_buttons.power.size=Vector2(156,156)
 	game_buttons.skip_intro.position=Vector2(w-126,top_pad+188);game_buttons.skip_intro.size=Vector2(96,96)
 	thumb_pad.position=Vector2(28,h-bottom_pad-155);thumb_pad.size=Vector2(192,128)
+	game_buttons.strike.position=Vector2(28,h-bottom_pad-155);game_buttons.strike.size=Vector2(164,128)
 	queue_redraw()
 func set_mode(value:String) -> void:
 	mode=value
@@ -151,7 +155,11 @@ func update_session(data:Dictionary,shards:int) -> void:
 	labels.objective.text="%d / %d M TO THE EXIT"%[mini(int(data.distance_mm/1000),int(length)),int(length)];labels.objective.visible=length>0
 	var hero:String=data.character;game_buttons.power.hero=hero;game_buttons.power.remaining=float(data.cooldowns[hero])/60
 	game_buttons.power.disabled=game_buttons.power.remaining>0 or data.phase in ["handoff","recovery","failed","completed","committed"]
-	game_buttons.power.queue_redraw();thumb_pad.visible=data.get("steering","THUMB")!="TILT";thumb_pad.accent=ACCENTS[hero]
+	game_buttons.power.queue_redraw()
+	var steering:=str(data.get("steering","THUMB"))
+	thumb_pad.visible=steering=="THUMB";thumb_pad.accent=ACCENTS[hero]
+	game_buttons.strike.visible=steering=="SWIPE"
+	labels.combat_hint.text="PRESS STRIKE!" if steering=="SWIPE" else "SWIPE TO STRIKE!"
 	labels.combo.text="%d IN A ROW!"%int(data.get("combo",0));labels.combo.visible=int(data.get("combo",0))>=3
 	labels.guide_title.text=guide_title;labels.guide_detail.text=guide_detail;labels.guide_title.visible=not guide_title.is_empty();labels.guide_detail.visible=not guide_detail.is_empty()
 	labels.secret_hint.text=secret_hint;labels.secret_hint.visible=not secret_hint.is_empty()

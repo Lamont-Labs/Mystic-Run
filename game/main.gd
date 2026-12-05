@@ -408,7 +408,7 @@ func _start_run() -> void:
 	camera.look_at(Vector3(0,1.45,-16))
 	countdown_left=0 if qa else 1.5
 	ui.countdown_text="READY"
-	ui.control_hint="HOLD YOUR PHONE COMFORTABLY" if profile.settings.control_mode=="tilt" else "USE THE STEERING PAD"
+	ui.control_hint="SWIPE SIDEWAYS TO CHANGE LANE" if _swipe_steering() else "HOLD YOUR PHONE COMFORTABLY" if profile.settings.control_mode=="tilt" else "USE THE STEERING PAD"
 	ui.navigation.clear()
 	ui.set_mode("game" if qa else "countdown")
 	ui.guide_title="";ui.guide_detail="";ui.combat_ready=false;ui.combat_warning=false
@@ -481,7 +481,7 @@ func _physics_process(delta: float) -> void:
 		elif OS.get_name()=="Android" and tilt.missing_seconds>1.0 and not tilt_warned:
 			tilt_warned=true;ui.message("NO MOTION SENSOR · USE THE STEERING PAD",3.0)
 			if course_id=="training":_training_prompt()
-	if not qa and (profile.settings.control_mode!="tilt" or not tilt.available):
+	if not qa and not _swipe_steering() and (profile.settings.control_mode!="tilt" or not tilt.available):
 		if ui.thumb_pad.active:manual_steering=true
 		if manual_steering:
 			desired_x=clampf(motor.position.x+ui.thumb_pad.axis*8.5*delta,-Tilt.LIMIT,Tilt.LIMIT)
@@ -540,7 +540,7 @@ func _physics_process(delta: float) -> void:
 	snapshot["district"]=str(world.biome_state.title) if world.biome_progression else CourseProfile.section_at(distance) if course_id!="training" else "GUIDED PRACTICE"
 	snapshot["speed_mps"]=run_speed;snapshot["elevation_m"]=ground_y
 	snapshot["tilt_position"]=tilt.filtered
-	snapshot["steering"]="TILT" if profile.settings.control_mode=="tilt" and tilt.available else "THUMB"
+	snapshot["steering"]="SWIPE" if _swipe_steering() else "TILT" if profile.settings.control_mode=="tilt" and tilt.available else "THUMB"
 	snapshot["power_available"]=true
 	snapshot["combo"]=combo;snapshot["secret"]=str(secret_state.get("title",""))
 	ui.update_session(snapshot,shards)
@@ -677,21 +677,21 @@ func _update_rows(delta: float) -> void:
 		elif same_lane and kind=="artifact" and absf(ahead)<1.25 and (motor.position.y-ground_y)<2.5:
 			if not secret_state.is_empty() and core.collect(int(row.id)):
 				row.resolved=true;node.visible=false;_claim_secret_artifact()
-		elif same_lane and kind == "gap" and absf(ahead) < 1.8:
-			if (motor.position.y-ground_y) < 0.18 and core.phase in ["running","telegraph","committed"]:
+		elif kind == "gap":
+			if same_lane and absf(ahead) < 1.8 and (motor.position.y-ground_y) < 0.18 and core.phase in ["running","telegraph","committed"]:
 				row["edge_time"]=float(row.get("edge_time",0))+delta
 				if float(row.edge_time)<.075:continue
 				core.fail_run("fell_into_fracture")
 				failure_detail="A fracture opened beneath you. Jump or change lane before the edge."
 				falling=true;fall_left=.48;motor.set_collision_mask_value(1,false);motor.velocity.y=-5
 				row["resolved"] = true
-		elif same_lane and kind not in ["shard","gap","artifact","secret_gate"] and ahead < 0.65 and ahead > -0.7:
+			else:
+				# The grace window measures uninterrupted contact, not several brushes.
+				row["edge_time"]=0.0
+		elif same_lane and kind not in ["shard","artifact","secret_gate"] and ahead < 0.65 and ahead > -0.7:
 			var clear := (kind == "beam" and (sliding_left > 0.0 or (motor.position.y-ground_y) > 1.8)) or (kind == "barrier" and (motor.position.y-ground_y) > 1.10) or (kind == "enemy" and (motor.position.y-ground_y) > 2.1) or (kind == "drone" and (sliding_left > 0.0 or (motor.position.y-ground_y) > 2.1))
 			if not clear:
-				if kind == "gap" and core.phase in ["running","telegraph","committed"]:
-					core.fail_run("fell_into_fracture")
-				else:
-					_hurt(row)
+				_hurt(row)
 			row["resolved"] = true
 			if kind in ["enemy","drone","barrier"]:
 				core.retire_enemy(int(row["id"]))
@@ -722,7 +722,7 @@ func _destroy_row(row: Dictionary) -> void:
 
 func _hurt(context: Dictionary = {}) -> void:
 	if course_id=="training" or guided_intro:return
-	failure_detail={"enemy":"A sentinel caught you. Tap to strike when the target cue appears, or change lane.","drone":"A drone caught you. Slide beneath it or move to a clear lane.","barrier":"You hit a low barrier. Jump or change lane before contact.","beam":"An overhead beam caught you. Swipe down to slide."}.get(str(context.get("kind","")),"Your team ran out of health. Read the next opening and try again.")
+	failure_detail={"enemy":"A sentinel caught you. Use your strike control at the target cue, or change lane.","drone":"A drone caught you. Slide beneath it or move to a clear lane.","barrier":"You hit a low barrier. Jump or change lane before contact.","beam":"An overhead beam caught you. Swipe down to slide."}.get(str(context.get("kind","")),"Your team ran out of health. Read the next opening and try again.")
 	if power_left > 0.0 and selected in ["knight","witch"]:
 		return
 	if core.receive_damage():
@@ -742,7 +742,7 @@ func _attack(direction:int=1) -> void:
 
 
 func strike_cue_range() -> float:
-	# A cue is only active where a tap is accepted immediately or buffered safely.
+	# A cue is only active where a strike can land or be buffered safely.
 	return 13.0 if selected=="witch" else minf(11.0,5.1+maxf(run_speed,18.5)*.24)
 
 
@@ -893,6 +893,8 @@ func _intent(action: String, value: String="") -> void:
 			if course_id!="training":last_normal_course=course_id
 			course_id="training";_start_run()
 		"power":_power()
+		"strike":
+			if _swipe_steering():_attack()
 		"pause":
 			if ui.mode in ["game","countdown"] and core.pause():
 				resume_mode=ui.mode;gestures.reset();ui.thumb_pad.reset()
@@ -930,7 +932,9 @@ func _intent(action: String, value: String="") -> void:
 		"setting":
 			if profile.settings.get(value) is bool:profile.settings[value]=not profile.settings[value];ui.settings=profile.settings.duplicate(true);_apply_settings();_save_profile();_sync_front()
 		"control_mode":
-			profile.settings.control_mode="thumb" if profile.settings.control_mode=="tilt" else "tilt"
+			var modes:=["tilt","thumb","lane_swipe"]
+			profile.settings.control_mode=modes[(modes.find(profile.settings.control_mode)+1)%modes.size()]
+			gestures.reset();ui.thumb_pad.reset();manual_steering=false
 			_save_profile();_sync_front()
 		"tilt_sensitivity":
 			var values:Array=["low","normal","high"]
@@ -985,6 +989,13 @@ func _training_prompt() -> void:
 	if training_step<2 and profile.settings.control_mode=="tilt" and OS.get_name()=="Android" and not tilt_warned:
 		ui.guide_title="%d / 6  ·  %s"%[training_step+1,"TILT LEFT" if training_step==0 else "RETURN TO CENTRE"]
 		ui.guide_detail="Tilt gently left to move across the path." if training_step==0 else "Return your phone to the comfortable holding angle from the countdown."
+	if _swipe_steering():
+		if training_step<2:
+			ui.guide_title="%d / 6  ·  SWIPE %s"%[training_step+1,"LEFT" if training_step==0 else "RIGHT"]
+			ui.guide_detail="Swipe once to move one lane left." if training_step==0 else "Swipe right once to return to centre."
+		elif training_step==4:
+			ui.guide_title="5 / 6  ·  PRESS STRIKE"
+			ui.guide_detail="Use STRIKE when the sentinel’s target cue appears."
 	if training_step==4:
 		_add_row("enemy",lane,distance+(maxf(run_speed,18.5)*1.6 if guided_intro else 3.4))
 		rows[-1]["guided_target" if guided_intro else "practice_target"]=true
@@ -1051,7 +1062,7 @@ func _load_profile() -> void:
 			if parsed.get("intro_dismissed") is bool:profile.intro_dismissed=parsed.intro_dismissed
 			if parsed.get("intro_lessons") is int or parsed.get("intro_lessons") is float:profile.intro_lessons=clampi(int(parsed.intro_lessons),0,TRAINING.size())
 			if values is Dictionary:
-				if values.get("control_mode") in ["tilt","thumb","swipe"]:profile.settings.control_mode="thumb" if values.control_mode=="swipe" else values.control_mode
+				if values.get("control_mode") in ["tilt","thumb","swipe","lane_swipe"]:profile.settings.control_mode="thumb" if values.control_mode=="swipe" else values.control_mode
 				if values.get("tilt_sensitivity") in ["low","normal","high"]:profile.settings.tilt_sensitivity=values.tilt_sensitivity
 			if values is Dictionary and values.get("sensitivity") in ["low","normal","high"]:profile.settings.sensitivity=values.sensitivity
 			if int(parsed.get("controls_revision",0))<2:profile.practice_complete=false;profile.intro_dismissed=false;profile.intro_lessons=0
@@ -1098,18 +1109,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:_power()
 	if ui.mode!="game":return
 	var action: String=gestures.feed(event,get_viewport().get_visible_rect().size.x,clock)
+	_apply_gesture(action)
+
+
+func _swipe_steering() -> bool:
+	return profile.settings.control_mode=="lane_swipe"
+
+
+func _apply_gesture(action: String) -> void:
 	match action:
-		"left":_attack(-1)
-		"right":_attack(1)
+		"left","right":
+			var direction: int=-1 if action=="left" else 1
+			if _swipe_steering():_move_lane(direction)
+			else:_attack(direction)
 		"jump":_jump()
 		"slide":_slide()
 
 
 func _gesture(direction: Vector2) -> void:
 	if direction.length()<30:return
-	if absf(direction.x)>absf(direction.y):_attack(1 if direction.x>0 else -1)
-	elif direction.y<0:_jump()
-	else:_slide()
+	_apply_gesture(("right" if direction.x>0 else "left") if absf(direction.x)>absf(direction.y) else ("jump" if direction.y<0 else "slide"))
 
 
 func _move_lane(direction: int) -> void:
