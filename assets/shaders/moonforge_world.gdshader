@@ -76,7 +76,7 @@ void fragment(){
    vec3 current = road_sample(biome_index,coord,dx,dy);
    vec3 next = biome_blend > .001 ? road_sample(next_biome,coord,dx,dy) : current;
    vec3 dyed = mix(current,next,biome_blend);
-   vec3 citadel = vec3(.25,.30,.38);
+   vec3 citadel = vec3(.44,.42,.51);
    vec3 wilds = vec3(.22,.32,.30);
    vec3 ember = vec3(.34,.255,.285);
    vec3 a = biome_index < .5 ? citadel : biome_index < 1.5 ? wilds : ember;

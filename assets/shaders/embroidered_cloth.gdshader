@@ -10,14 +10,19 @@ varying vec3 cloth_position;
 void vertex(){
  cloth_position=VERTEX;
  float v=clamp((top-VERTEX.y)/(top-bottom),0.0,1.0);
- // Root stays anchored; two waves give the lower hem a slower follow-through.\n float hem_weight=v*v*(3.0-2.0*v);\n float stride_wave=sin(TIME*6.5*motion_speed-v*3.2)*0.033;\n float follow_wave=sin(TIME*3.2*motion_speed+VERTEX.x*4.5-v*2.0)*0.018;\n VERTEX.z+=motion_amount*hem_weight*(stride_wave+follow_wave);\n VERTEX.x+=motion_amount*hem_weight*0.010*sin(TIME*4.1*motion_speed-v*2.4+VERTEX.x*3.0);
+ // Root stays anchored; two waves give the lower hem a slower follow-through.
+ float hem_weight=v*v*(3.0-2.0*v);
+ float stride_wave=sin(TIME*6.5*motion_speed-v*3.2)*0.033;
+ float follow_wave=sin(TIME*3.2*motion_speed+VERTEX.x*4.5-v*2.0)*0.018;
+ VERTEX.z+=motion_amount*hem_weight*(stride_wave+follow_wave);
+ VERTEX.x+=motion_amount*hem_weight*0.010*sin(TIME*4.1*motion_speed-v*2.4+VERTEX.x*3.0);
 }
 void fragment(){
  float v=clamp((top-cloth_position.y)/(top-bottom),0.0,1.0);
  // MR-ART-018: match the curved cape's lateral profile so embroidery and trim track its edges.
  float spread=mix(0.62,1.12,v)*(1.0+0.065*sin(v*6.28318530+0.35));
  float u=cloth_position.x/(half_width*spread);
- float folds=0.965+0.035*cos(cloth_position.x*8.0+v*1.1);
+ float folds=.86+.14*cos(cloth_position.x*11.0+v*1.5);
  float edge=smoothstep(0.86,0.89,abs(u))-smoothstep(0.94,0.97,abs(u));
  float hem=1.0-smoothstep(0.012,0.022,abs(v-0.94));
  vec2 p=vec2(u,(v-0.44)*2.3);

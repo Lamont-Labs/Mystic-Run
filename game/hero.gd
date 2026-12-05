@@ -4,7 +4,7 @@ const Geo = preload("res://game/geometry.gd")
 const Motion = preload("res://game/rig_motion.gd")
 const CutoutMotion=preload("res://game/cutout_motion.gd")
 const OUTLINE = preload("res://assets/shaders/ink_outline.gdshader")
-const AUTHORED_SHADER = preload("res://assets/shaders/authored_character.gdshader")
+const AUTHORED_SHADER = preload("res://assets/shaders/painted_actor.gdshader")
 const FINISH_DETAIL = preload("res://assets/characters/finish-detail.png")
 const CONCEPT_ATLAS_REGIONS := {
 	"knight": {

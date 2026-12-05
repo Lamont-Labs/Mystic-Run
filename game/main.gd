@@ -562,7 +562,7 @@ func _physics_process(delta: float) -> void:
 	glide_visual.advance(distance,_glide_available(),bool(profile.settings.reduced_motion))
 	if world.biome_progression:
 		var state:Dictionary=world.biome_state
-		var fogs:Array[Color]=[Color("334969"),Color("3f6669"),Color("593e52")]
+		var fogs:Array[Color]=[Color("a18da9"),Color("3f6669"),Color("593e52")]
 		atmosphere.fog_light_color=fogs[int(state.index)].lerp(fogs[int(state.next)],float(state.blend))
 		atmosphere.ambient_light_color=Color("c2d8ed").lerp(fogs[int(state.index)],.22)
 		if last_biome_chapter!=int(state.chapter):
