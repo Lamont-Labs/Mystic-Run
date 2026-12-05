@@ -225,7 +225,7 @@ func _setup_environment() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("c2d8ed")
-	environment.ambient_light_energy = 0.30
+	environment.ambient_light_energy = 0.33
 	environment.fog_enabled = true
 	environment.fog_light_color = Color("334969")
 	environment.fog_light_energy = 0.80
@@ -235,11 +235,11 @@ func _setup_environment() -> void:
 	node.environment = environment
 	add_child(node)
 	key_light = DirectionalLight3D.new()
-	key_light.rotation_degrees = Vector3(-42, -27, 0)
-	key_light.light_color = Color("fff1d6")
-	key_light.light_energy = 0.32
+	key_light.rotation_degrees = Vector3(-32, -39, 0)
+	key_light.light_color = Color("ffe1b0")
+	key_light.light_energy = 0.48
 	key_light.shadow_enabled = true
-	key_light.shadow_opacity = 0.70
+	key_light.shadow_opacity = 0.73
 	key_light.directional_shadow_max_distance = 65
 	add_child(key_light)
 	var fill := DirectionalLight3D.new()
@@ -266,7 +266,7 @@ func _setup_environment() -> void:
 	rim.position = Vector3(-2.5,3.2,-1.0)
 	rim.omni_range = 6.0
 	rim.light_color = Color("95dfff")
-	rim.light_energy = 0.22
+	rim.light_energy = 0.27
 	add_child(rim)
 
 

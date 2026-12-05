@@ -15,6 +15,7 @@ const VISTAS=[
 preload("res://assets/environment/moonforge/castle_vigil.svg"),
 preload("res://assets/environment/moonforge/wilds_vigil.svg"),
 preload("res://assets/environment/moonforge/ember_vigil.svg")]
+const STORMHOLD_SKY=preload("res://assets/environment/stormhold/skyline.jpg")
 const STONES=[
 preload("res://assets/environment/living-world/castle_stone.jpg"),
 preload("res://assets/environment/living-world/wilds_stone.jpg"),
@@ -75,12 +76,18 @@ func configure() -> void:
 		"amber":_paint("ffcc4e",.10,.55),"teal":_paint("4ee3cc",.10,.70),
 		"violet":_paint("c17aff",.10,.70),"red":_paint("ff6c7f",.10,.65),
 		"roof":_paint(BASE_STRUCTURE.roof),"grass":_paint("537b6c"),"leaves":_paint("6a9c86"),"pink":_paint("b48da8"),"void":_paint("29485b"),"road":_paint("8191a8"),"road_alt":_paint("76869e"),"lava_seam":_paint("48252b"),
+		"storm_stone":_paint("656d79"),"storm_rib":_paint("a0a1a6"),"storm_shadow":_paint("394653"),
+		"storm_bronze":_paint("99764e",.68),"storm_lamp":_paint("ffbc75",.1,.87),
 		"hazard_body":_paint("292f48",.14),"hazard_strike":_paint("ff8e64",.08,1.25),
 		"hazard_air":_paint("9cfaff",.10,1.30),"hazard_fracture":_paint("ffbe75",.08,1.08),
 	}
 	materials.lava_seam.set_shader_parameter("lava_seam",true)
 	materials.road.set_shader_parameter("pavement",true)
 	materials.road_alt.set_shader_parameter("pavement",true)
+	for key in ["storm_stone","storm_rib","storm_shadow"]:
+		materials[key].set_shader_parameter("masonry",true)
+	for key in ["road","road_alt"]:
+		materials[key].set_shader_parameter("stormhold_road",true)
 	for kind in ["knight", "gargoyle", "witch"]:
 		var pieces:Array[ArrayMesh]=[]
 		for variant in range(PIECE_NAMES.size()):
@@ -146,6 +153,64 @@ func _arch(geo: RefCounted, z: float, width: float, height: float, mat: Material
 		geo.cylinder((a+b)*.5,radius,direction.length(),mat,1,Vector3(0,0,-atan2(direction.x,direction.y)),8)
 
 
+func _pointed_arch(t:float, side:float, outer:bool) -> Vector2:
+	# An ogee opening: steep shoulders; a sharp crown shared by both halves.
+	var x:=side*lerpf(5.40+(.72 if outer else 0.0),0.0,pow(t,1.64))
+	var y:=4.01+4.28*t+(lerpf(.12,.68,t) if outer else 0.0)
+	return Vector2(x,y)
+
+
+func _storm_portal(b:RefCounted, z:float, variant:int) -> void:
+	# Each visible arch is an actual deep cut-stone vault, not a plane against the sky.
+	var stone:Material=materials.storm_stone
+	var edge:Material=materials.storm_rib
+	var dark:Material=materials.storm_shadow
+	var bronze:Material=materials.storm_bronze
+	for side in [-1.0,1.0]:
+		var x:float=side*5.73
+		b.armor(Vector3(x,-1.42,z),Vector3(2.36,3.4,3.1),dark,.97)
+		b.armor(Vector3(x,.18,z),Vector3(2.38,.42,3.04),stone,.94)
+		for ledge in [.46,3.86,4.08]:
+			b.armor(Vector3(x,ledge,z),Vector3(1.72,.15,2.18),edge,.76)
+		b.box(Vector3(x,2.12,z),Vector3(1.54,3.76,1.91),stone)
+		b.box(Vector3(x+side*.55,2.12,z+.87),Vector3(.42,3.72,.47),dark)
+		for moulding in [-.47,-.29,.29,.47]:
+			b.cylinder(Vector3(x+side*moulding,2.21,z+.91),.11,3.25,edge,.84,Vector3.ZERO,10)
+		b.armor(Vector3(x+side*1.23,1.70,z-.28),Vector3(.8,4.0,1.48),dark,.91)
+		b.armor(Vector3(x+side*1.34,3.82,z-.28),Vector3(.66,.28,1.25),edge)
+		b.cylinder(Vector3(x+side*1.37,5.18,z-.28),.41,2.46,stone,.07,Vector3.ZERO,8)
+		b.cylinder(Vector3(x+side*1.37,6.46,z-.28),.11,.40,bronze,0.05,Vector3.ZERO,8)
+		b.armor(Vector3(x+side*.12,2.49,z+1.03),Vector3(.51,.66,.30),dark,.88)
+		b.box(Vector3(x+side*.12,2.50,z+1.20),Vector3(.26,.45,.09),materials.storm_lamp)
+		for rib in [-.16,.16]:
+			b.box(Vector3(x+side*.12+rib,2.49,z+1.26),Vector3(.035,.60,.04),bronze)
+		for i in range(13):
+			var a:=float(i)/13.0+.002
+			var q:=float(i+1)/13.0-.002
+			if i==12:q=1.0
+			var inner_a:=_pointed_arch(a,side,false)
+			var inner_b:=_pointed_arch(q,side,false)
+			var outer_a:=_pointed_arch(a,side,true)
+			var outer_b:=_pointed_arch(q,side,true)
+			var depth:=1.42 if variant==0 else 1.12
+			var f0:=Vector3(inner_a.x,inner_a.y,z+depth*.5)
+			var f1:=Vector3(inner_b.x,inner_b.y,z+depth*.5)
+			var f2:=Vector3(outer_b.x,outer_b.y,z+depth*.5)
+			var f3:=Vector3(outer_a.x,outer_a.y,z+depth*.5)
+			var centre_a:=f0.lerp(f3,.52)
+			var centre_b:=f1.lerp(f2,.52)
+			var block:=centre_b-centre_a
+			# Real closed voussoirs keep their silhouette from below and behind.
+			b.box((centre_a+centre_b)*.5-Vector3(0,0,depth*.5),Vector3(.68,block.length()+.009,depth),stone if i%4!=0 else edge,Vector3(0,0,-atan2(block.x,block.y)))
+			var a_r:=f0.lerp(f3,.30)+Vector3(0,0,.045)
+			var b_r:=f1.lerp(f2,.30)+Vector3(0,0,.045)
+			var seg:=b_r-a_r
+			if seg.length()>.005:
+				b.cylinder((a_r+b_r)*.5,.055,seg.length(),bronze,1.0,Vector3(0,0,-atan2(seg.x,seg.y)),8)
+	b.armor(Vector3(0,8.66,z+.61),Vector3(.74,.72,.42),edge,.85)
+
+
+
 func _deck(b:RefCounted) -> void:
 	# Subdivide the decorative deck so its terrain warp follows the paving.
 	# A single 24 m face cut through the tiles on curved climbs and descents.
@@ -195,15 +260,9 @@ func _chunk_mesh(kind: String, variant:int=0) -> MeshInstance3D:
 				b.armor(Vector3(side*4.82,h*.88,z+.34),Vector3(.42,.20,1.53),materials.stone,.72)
 				if strip%3==0:
 					b.box(Vector3(side*4.67,h*.74,z+.28),Vector3(.022,.061,1.00),accent)
-		if kind=="knight" and variant in [0,2]:
-			b.armor(Vector3(side*5.90,3.25,-12),Vector3(.90,6.5,1.5),materials.stone,.85)
-			b.armor(Vector3(side*5.90,.25,-12),Vector3(1.55,.50,2.0),materials.metal)
-			b.armor(Vector3(side*5.90,6.5,-12),Vector3(1.20,.35,1.6),materials.gold)
-			for xoff in [-.22,.22]: b.box(Vector3(side*5.90+xoff,3.4,-11.22),Vector3(.035,4.7,.028),accent)
-			b.cylinder(Vector3(side*5.9,8.0,-12),.52,3.0,materials.roof,0,Vector3.ZERO,16)
-			b.armor(Vector3(side*8.0,3.1,-12),Vector3(.5,6.4,1.0),materials.pale,.85)
-			# Rounded castle vaults remain open enough to read the sky and hazards.
-			b.box(Vector3(side*6.9,4.1,-12),Vector3(.32,5.3,.5),materials.pale,Vector3(0,0,-side*.40))
+		if kind=="knight" and variant==1:
+			b.box(Vector3(side*5.14,.82,-12),Vector3(.7,.82,22.2),materials.storm_stone)
+			b.box(Vector3(side*5.14,1.27,-12),Vector3(.86,.15,22.2),materials.storm_rib)
 		elif kind=="gargoyle" and variant!=1:
 			b.armor(Vector3(side*6.6,.45,-12),Vector3(1.2,.9,2.2),materials.stone,.72)
 			for root in range(3):
@@ -218,11 +277,8 @@ func _chunk_mesh(kind: String, variant:int=0) -> MeshInstance3D:
 			for crystal in range(3):
 				b.cylinder(Vector3(side*(5.5+crystal*.4),1+crystal*.3,-6-crystal*3),.22,2+crystal*.4,materials.red,0,Vector3(0,0,side*.25),5)
 			b.box(Vector3(side*7.55,-2.35,-12),Vector3(2.5,.08,24),materials.lava_seam)
-	if kind=="knight" and variant==0:
-		_arch(b,-12,6.1,6.8,materials.dark,.26)
-		_arch(b,-11.78,6.1,6.67,materials.metal,.09)
-		b.ring(Vector3(0,8.83,-11.61),.51,.042,materials.gold,Vector3(PI/2,0,0))
-		b.ring(Vector3(0,8.83,-11.58),.30,.025,accent,Vector3(PI/2,0,0))
+	if kind=="knight" and variant in [0,1,2]:
+		_storm_portal(b,-10.0 if variant!=2 else -13.5,variant)
 	if kind=="witch":
 		b.ring(Vector3(0,.053,-12),1.7,.016,accent)
 		b.ring(Vector3(0,.054,-12),2.0,.012,materials.gold)
@@ -251,15 +307,13 @@ func _decorate_piece(b:RefCounted,variant:int,accent:Material,kind:String) -> vo
 			for side in [-1.0,1.0]:
 				for z in [-2.0,-22.0]:
 					b.armor(Vector3(side*5.8,1.4,z),Vector3(1.6,2.8,1.6),materials.stone,.72)
-					b.cylinder(Vector3(side*5.8,3.2,z),.44,.8,accent,.16,Vector3.ZERO,8)
+					b.armor(Vector3(side*5.8,2.92,z),Vector3(1.54,.31,1.54),materials.storm_rib,.83)
+					b.armor(Vector3(side*5.8,3.17,z),Vector3(.81,.20,.86),materials.storm_shadow,.85)
 				b.box(Vector3(side*6.5,-1.5,-12),Vector3(.7,1.0,24),materials.dark)
-		2: # Ribbed nave: three vaults create a legible interior rhythm.
-			for z in [-3.0,-12.0,-21.0]:
-				_arch(b,z,7.4,6.0,materials.dark,.20)
-				_arch(b,z+.25,7.4,5.8,materials.metal,.045)
-				for side in [-1.0,1.0]:
-					b.armor(Vector3(side*7.4,1.6,z),Vector3(.7,3.2,.9),materials.stone,.8)
-			b.box(Vector3(0,9.25,-12),Vector3(.32,.22,24),materials.gold)
+		2: # Sculpted vaults leave long clear sections between supports.
+			for side in [-1.0,1.0]:
+				b.box(Vector3(side*6.3,2.2,-12),Vector3(.82,.55,24),materials.storm_shadow)
+				b.box(Vector3(side*6.3,2.49,-12),Vector3(.87,.12,24),materials.storm_rib)
 		3: # Reliquary court: flank the route with raised, ringed shrines.
 			for side in [-1.0,1.0]:
 				b.cylinder(Vector3(side*7.4,-.1,-12),3.1,.7,materials.dark,1,Vector3.ZERO,12)
@@ -328,7 +382,7 @@ func update(distance: float, delta: float) -> void:
 		bird.position=Vector3(sin(t*.12+i*1.7)*24,18+(i%3)*3+sin(t*1.2+i)*.3,-55-i*17)
 		bird.rotation.z=sin(t*5.0+i)*.15
 	districts.update_scenery(distance,delta,flat_course,reduced_motion,not secret_theme.is_empty())
-	living.advance(distance,elapsed,flat_course,reduced_motion,biome_progression and secret_theme.is_empty(),high_detail)
+	living.advance(distance,elapsed,flat_course,reduced_motion,biome_progression and secret_theme.is_empty() and int(biome_state.index)!=0,high_detail)
 	ride.advance(distance,elapsed,reduced_motion,high_detail,biome_progression and secret_theme.is_empty() and not flat_course,biome_state)
 	districts.visible=not biome_progression
 	if is_instance_valid(machine):
@@ -378,8 +432,12 @@ func _update_biomes(distance:float) -> void:
 		living_was_active=false
 		return
 	living_was_active=true
-	vista_material.set_shader_parameter("current_vista",VISTAS[int(biome_state.index)])
-	vista_material.set_shader_parameter("next_vista",VISTAS[int(biome_state.next)])
+	var from:int=biome_state.index
+	var to:int=biome_state.next
+	vista_material.set_shader_parameter("current_vista",STORMHOLD_SKY if from==0 else VISTAS[from])
+	vista_material.set_shader_parameter("next_vista",STORMHOLD_SKY if to==0 else VISTAS[to])
+	vista_material.set_shader_parameter("storm_current",from==0)
+	vista_material.set_shader_parameter("storm_next",to==0)
 	vista_material.set_shader_parameter("blend",biome_state.blend)
 	vista_material.set_shader_parameter("drift",0.0 if reduced_motion else sin(distance/310.0)*.012)
 	for key in BASE_STRUCTURE:

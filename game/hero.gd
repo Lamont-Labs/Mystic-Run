@@ -332,7 +332,7 @@ func _build_cape(width: float, top: float, bottom: float, z: float) -> void:
 	var fabric:MeshInstance3D=geo.build()
 	var woven:=ShaderMaterial.new();woven.shader=preload("res://assets/shaders/embroidered_cloth.gdshader")
 	woven.set_shader_parameter("half_width",width);woven.set_shader_parameter("top",top);woven.set_shader_parameter("bottom",bottom)
-	woven.set_shader_parameter("cloth_color",Color("ff715d") if identity=="knight" else Color("a653df"))
+	woven.set_shader_parameter("cloth_color",Color("a65043") if identity=="knight" else Color("7f50a1"))
 	cape_fabric=woven;fabric.material_override=woven;cape.add_child(fabric)
 	# Follow the actual draped silhouette instead of straight diagonal borders.
 	for side in [-1.0,1.0]:

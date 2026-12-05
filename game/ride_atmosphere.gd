@@ -84,7 +84,7 @@ func _build_roadside(zone: int) -> ArrayMesh:
 			g.box(Vector3(0,3.46,.18),Vector3(1.43,.09,.12),trim)
 			for x in [-.68,.68]:
 				g.sphere(Vector3(x,3.46,.18),Vector3.ONE*.15,trim,8)
-			g.cylinder(Vector3(0,4.04,0),.16,.38,trim,0,Vector3.ZERO,6)
+			g.armor(Vector3(0,3.94,0),Vector3(.29,.11,.29),dark,.85)
 			g.armor(Vector3(0,.70,.35),Vector3(.35,.42,.22),dark)
 			g.armor(Vector3(0,.73,.43),Vector3(.19,.25,.09),light)
 		1:

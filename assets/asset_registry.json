@@ -8,7 +8,8 @@
     "assets/characters/action-atlases",
     "assets/environment/living-world",
     "assets/environment/moonforge",
-    "assets/ui/moonforge"
+    "assets/ui/moonforge",
+    "assets/environment/stormhold"
   ],
   "assets": [
     {
@@ -1142,6 +1143,35 @@
           "path": "assets/ui/moonforge/team.svg",
           "sha256": "7f4f5bc7c0225ceeb8c2e67d98867cb6d5b509443bef3d94928e3b38da84875b",
           "bytes": 268
+        }
+      ]
+    },
+    {
+      "id": "mysticrun-stormhold-original-matte",
+      "publisher": "Lamont Labs",
+      "license": "LicenseRef-LamontLabs-Original",
+      "cost_usd": 0,
+      "commercial_use": true,
+      "modification": true,
+      "game_distribution": true,
+      "attribution_required": false,
+      "edition": "Original generated distant environment",
+      "sources": [
+        "docs/STORMHOLD_FIDELITY.md"
+      ],
+      "modifications": [
+        "Original scene generation, converted to a JPEG runtime background. No third-party art used."
+      ],
+      "license_evidence": {
+        "path": "assets/licenses/lamont-labs-original.txt",
+        "sha256": "58459d395ec52d786935be1f9af3dfa7aa9b09d8533b5cbbd5e743560e1b3d17",
+        "bytes": 591
+      },
+      "files": [
+        {
+          "path": "assets/environment/stormhold/skyline.jpg",
+          "sha256": "a71bfa3e72eb705e89c582ab9fbd1b57f3e30b96144065e37b7806b819c9e0d9",
+          "bytes": 306247
         }
       ]
     }
