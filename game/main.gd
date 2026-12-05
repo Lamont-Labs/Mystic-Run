@@ -603,7 +603,8 @@ func _physics_process(delta: float) -> void:
 	snapshot["steering"]="SWIPE" if _swipe_steering() else "TILT" if _control_mode()=="tilt" and tilt.available else "THUMB"
 	snapshot["power_available"]=not glide_live
 	snapshot["glide_active"]=glide_live
-	var approaching: Array=Glide.upcoming_windows(distance,33.0) if _glide_available() else []
+	var approaching:Array[Dictionary]=[]
+	if _glide_available():approaching=Glide.upcoming_windows(distance,33.0)
 	snapshot["glide_soon"]=not glide_live and not approaching.is_empty() and float(approaching[0].start)>distance
 	snapshot["hazards"]=_hazard_cues()
 	snapshot["combo"]=combo;snapshot["secret"]=str(secret_state.get("title",""))
