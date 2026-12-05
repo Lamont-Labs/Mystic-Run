@@ -7,6 +7,8 @@ uniform float bend = 0.0;
 uniform float course_distance = 0.0;
 uniform bool flat_course = false;
 uniform bool pavement = false;
+uniform bool lava_seam = false;
+uniform float lava_flow = 0.0;
 uniform sampler2D castle_stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D wilds_stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D ember_stone : source_color, repeat_enable, filter_linear_mipmap;
@@ -88,8 +90,22 @@ void fragment(){
  }
  // Compatibility rendering has a narrow output range. Reserve the brightest
  // values for collectibles, windows and action cues instead of broad walls.
+ if(lava_seam){
+  // Dark cooled plates; glow stays in broken, narrow seams under the bridge.
+  vec2 q=stone_position.xz*vec2(.90,.58);
+  q.y-=TIME*lava_flow;
+  q.x+=.22*sin(q.y*1.7);
+  q.y+=.16*cos(q.x*3.4);
+  vec2 cell=floor(q);
+  vec2 v=abs(fract(q)-.5);
+  float rim=smoothstep(.41,.50,max(v.x,v.y));
+  rim*=smoothstep(.10,.70,hash(vec3(cell,3.0))+.18*sin(q.y*4.1));
+  color=mix(vec3(.095,.043,.061),vec3(.52,.13,.035),rim);
+  EMISSION=vec3(.55,.075,.008)*rim*.58;
+ } else {
+  EMISSION=paint.rgb*glow*0.30;
+ }
  ALBEDO=color*0.70;
  ROUGHNESS=0.68;
  METALLIC=metal*0.15;SPECULAR=0.22;
- EMISSION=paint.rgb*glow*0.30;
 }

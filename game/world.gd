@@ -71,8 +71,9 @@ func configure() -> void:
 		"metal":_paint("65b9d2",.35),"gold":_paint("ffce63",.24),
 		"amber":_paint("ffcc4e",.10,.55),"teal":_paint("4ee3cc",.10,.70),
 		"violet":_paint("c17aff",.10,.70),"red":_paint("ff6c7f",.10,.65),
-		"roof":_paint("ff7e8b"),"grass":_paint("67d39a"),"leaves":_paint("99e79a"),"pink":_paint("ffadd6"),"void":_paint("599ac8"),"road":_paint("d9b58b"),"road_alt":_paint("d3ae83"),
+		"roof":_paint("ff7e8b"),"grass":_paint("67d39a"),"leaves":_paint("99e79a"),"pink":_paint("ffadd6"),"void":_paint("599ac8"),"road":_paint("d9b58b"),"road_alt":_paint("d3ae83"),"lava_seam":_paint("48252b"),
 	}
+	materials.lava_seam.set_shader_parameter("lava_seam",true)
 	materials.road.set_shader_parameter("pavement",true)
 	materials.road_alt.set_shader_parameter("pavement",true)
 	for kind in ["knight", "gargoyle", "witch"]:
@@ -209,7 +210,7 @@ func _chunk_mesh(kind: String, variant:int=0) -> MeshInstance3D:
 				b.cylinder(Vector3(side*6.6,.7+band*1.15,-12),.92,.13,materials.stone,1,Vector3.ZERO,8)
 			for crystal in range(3):
 				b.cylinder(Vector3(side*(5.5+crystal*.4),1+crystal*.3,-6-crystal*3),.22,2+crystal*.4,materials.red,0,Vector3(0,0,side*.25),5)
-			b.box(Vector3(side*7,-1.7,-12),Vector3(3,.12,24),materials.red)
+			b.box(Vector3(side*7.55,-2.35,-12),Vector3(2.5,.08,24),materials.lava_seam)
 	if kind=="knight" and variant==0:
 		_arch(b,-12,5.9,6.8,materials.pale,.22)
 		_arch(b,-11.7,5.9,6.7,materials.gold,.055)
@@ -280,6 +281,7 @@ func set_theme(kind: String) -> void:
 func update(distance: float, delta: float) -> void:
 	elapsed += delta
 	_update_biomes(distance)
+	materials.lava_seam.set_shader_parameter("lava_flow",0.0 if reduced_motion else .24)
 	course_bend=sin(distance/145.0)*2.2
 	for mat in materials.values():
 		mat.set_shader_parameter("bend",course_bend)
