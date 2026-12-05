@@ -8,7 +8,8 @@
     "assets/characters/action-atlases",
     "assets/environment/living-world",
     "assets/environment/moonforge",
-    "assets/ui/moonforge"
+    "assets/ui/moonforge",
+    "assets/environment/painted_castle"
   ],
   "assets": [
     {
@@ -1142,6 +1143,35 @@
           "path": "assets/ui/moonforge/team.svg",
           "sha256": "7f4f5bc7c0225ceeb8c2e67d98867cb6d5b509443bef3d94928e3b38da84875b",
           "bytes": 268
+        }
+      ]
+    },
+    {
+      "id": "mysticrun-painted-castle-original",
+      "publisher": "Lamont Labs",
+      "license": "LicenseRef-LamontLabs-Original",
+      "cost_usd": 0,
+      "commercial_use": true,
+      "modification": true,
+      "game_distribution": true,
+      "attribution_required": false,
+      "edition": "Original generated illustrated skyline",
+      "sources": [
+        "docs/PAINTED_MYSTIC_RUN.md"
+      ],
+      "modifications": [
+        "Original painted skyline generation, no competitor or supplied reference image incorporated, converted to an efficient runtime JPEG."
+      ],
+      "license_evidence": {
+        "path": "assets/licenses/lamont-labs-original.txt",
+        "sha256": "58459d395ec52d786935be1f9af3dfa7aa9b09d8533b5cbbd5e743560e1b3d17",
+        "bytes": 591
+      },
+      "files": [
+        {
+          "path": "assets/environment/painted_castle/ivory_skyline.jpg",
+          "sha256": "6dc7158f134c38f510f4e8117f116042e90465968708049a001c1564f300385e",
+          "bytes": 469360
         }
       ]
     }

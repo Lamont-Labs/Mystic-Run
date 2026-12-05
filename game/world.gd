@@ -15,6 +15,7 @@ const VISTAS=[
 preload("res://assets/environment/moonforge/castle_vigil.svg"),
 preload("res://assets/environment/moonforge/wilds_vigil.svg"),
 preload("res://assets/environment/moonforge/ember_vigil.svg")]
+const PAINTED_CASTLE=preload("res://assets/environment/painted_castle/ivory_skyline.jpg")
 const STONES=[
 preload("res://assets/environment/living-world/castle_stone.jpg"),
 preload("res://assets/environment/living-world/wilds_stone.jpg"),
@@ -22,7 +23,7 @@ preload("res://assets/environment/living-world/ember_stone.jpg")]
 const PREMIUM_BACKDROPS := {"knight":VISTAS[0],"gargoyle":VISTAS[1],"witch":VISTAS[2]}
 const BASE_STRUCTURE := {"stone":"78849c","dark":"293c56","roof":"3c5870","metal":"849cb0"}
 const STRUCTURE_BY_BIOME := [
-	{"stone":"8097af","dark":"24364d","roof":"3e5d7c","metal":"8caabc"},
+	{"stone":"d0c0c1","dark":"665c82","roof":"736fa2","metal":"b8a5a6"},
 	{"stone":"6d958a","dark":"2a4947","roof":"477269","metal":"82aba3"},
 	{"stone":"958090","dark":"493b52","roof":"805568","metal":"b18891"},
 ]
@@ -328,7 +329,7 @@ func update(distance: float, delta: float) -> void:
 		bird.position=Vector3(sin(t*.12+i*1.7)*24,18+(i%3)*3+sin(t*1.2+i)*.3,-55-i*17)
 		bird.rotation.z=sin(t*5.0+i)*.15
 	districts.update_scenery(distance,delta,flat_course,reduced_motion,not secret_theme.is_empty())
-	living.advance(distance,elapsed,flat_course,reduced_motion,biome_progression and secret_theme.is_empty(),high_detail)
+	living.advance(distance,elapsed,flat_course,reduced_motion,biome_progression and secret_theme.is_empty() and int(biome_state.index)!=0,high_detail)
 	ride.advance(distance,elapsed,reduced_motion,high_detail,biome_progression and secret_theme.is_empty() and not flat_course,biome_state)
 	districts.visible=not biome_progression
 	if is_instance_valid(machine):
@@ -378,8 +379,12 @@ func _update_biomes(distance:float) -> void:
 		living_was_active=false
 		return
 	living_was_active=true
-	vista_material.set_shader_parameter("current_vista",VISTAS[int(biome_state.index)])
-	vista_material.set_shader_parameter("next_vista",VISTAS[int(biome_state.next)])
+	var from:int=biome_state.index
+	var to:int=biome_state.next
+	vista_material.set_shader_parameter("current_vista",PAINTED_CASTLE if from==0 else VISTAS[from])
+	vista_material.set_shader_parameter("next_vista",PAINTED_CASTLE if to==0 else VISTAS[to])
+	vista_material.set_shader_parameter("painted_current",from==0)
+	vista_material.set_shader_parameter("painted_next",to==0)
 	vista_material.set_shader_parameter("blend",biome_state.blend)
 	vista_material.set_shader_parameter("drift",0.0 if reduced_motion else sin(distance/310.0)*.012)
 	for key in BASE_STRUCTURE:
