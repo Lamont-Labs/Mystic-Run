@@ -9,6 +9,8 @@ import hashlib
 import json
 import math
 import pathlib
+import struct
+import sys
 
 import bpy
 from mathutils import Vector
@@ -16,6 +18,15 @@ from mathutils import Vector
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEST = ROOT / 'assets/characters/knight'
 DEST.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0,str(ROOT/'tools'))
+from verify_knight_glb import load_glb, rig_signature
+
+_REFERENCE = DEST/'knight.glb'
+# The existing shipped mesh pins the rig. Blender exports sub-micron rest
+# differences between versions; those changes don't belong in an art pass.
+_, _reference_doc, _reference_bin = load_glb(_REFERENCE)
+_REFERENCE_RIG = rig_signature(_reference_doc,_reference_bin)
+
 EDITABLE = ROOT / 'art/characters/knight'
 EDITABLE.mkdir(parents=True, exist_ok=True)
 (ROOT / 'art/.gdignore').write_text('')
@@ -61,16 +72,16 @@ def material(name, color, metal=0.0, rough=.65):
 
 
 SKIN = material('Skin_warm_peach', 'dfa984', 0, .82)
-BLUE = material('Enamel_sapphire', '4c8cad', .28, .48)
-GOLD = material('Metal_warm_gold', 'd7b271', .55, .44)
+BLUE = material('Forged_blue_steel', '647c8c', .28, .45)
+GOLD = material('Weathered_brass', 'b38e60', .55, .47)
 SILVER = material('Blade_satin_steel', 'b8d6e6', .50, .28)
-NAVY = material('Cloth_indigo', '263755', 0, .93)
+NAVY = material('Charcoal_arming_doublet', '2d3540', 0, .93)
 LEATHER = material('Leather_chestnut', '624437', 0, .90)
 HAIR = material('Hair_chestnut', '50362c', 0, .87)
 WHITE = material('Eyes_ivory', 'f5f5ed', 0, .25)
 IRIS = material('Eyes_ocean_blue', '2f789c', 0, .31)
 DARK = material('Eyes_and_seams', '142334', 0, .77)
-RED = material('Plume_coral', 'b94249', 0, .80)
+RED = material('Crimson_crest', '873845', 0, .80)
 GEM = material('Gem_turquoise', '57d7db', .24, .23)
 LIP = material('Face_warm_detail', 'b57565', 0, .84)
 
@@ -102,6 +113,10 @@ def color_for(mat, p, uv, tag=''):
 
 
 def mesh(points, faces, mat, bone, uvs=None, tag=''):
+    # Padded under-helmet cowl at the cheek/neck edges. Don't remove the
+    # underlying expression geometry or its morph streams.
+    if bone in ('Head','neck_01') and mat in (SKIN,LIP,HAIR,WHITE,IRIS):
+        mat = DARK
     offset = len(V)
     for i, p in enumerate(points):
         uv = uvs[i] if uvs else (0.5, 0.5)
@@ -282,10 +297,17 @@ loft([(0,.85,.02,.16,.12),(0,.99,.01,.18,.135),(0,1.12,.00,.16,.125),(0,1.30,0,.
 # MR-ART-038: replace the round chest, inset plates and tube edging together.
 # A pinched waist, broad upper planes, central keel and lowered front neckline
 # are authored into one closed shell. No stacked floating chest insets.
-armor_shell([(0,1.065,0,.166,.132),(0,1.086,0,.174,.142),
-             (0,1.16,.001,.194,.153),(0,1.30,-.004,.249,.175),
-             (0,1.385,-.009,.249,.151),(0,1.438,-.012,.220,.128)],
-            'spine_03','cuirass',sides=20,ridge=.026,neckline=.055)
+armor_shell([(0,1.030,-.008,.164,.120),(0,1.079,-.007,.182,.140),
+             (0,1.17,.000,.217,.160),(0,1.28,-.005,.258,.177),
+             (0,1.365,-.011,.250,.148),(0,1.438,-.013,.205,.126)],
+            'spine_03','cuirass',sides=20,ridge=.034,neckline=.045)
+# Three overlapping waist plates preserve the waist's hard-surface breaks.
+for i in range(3):
+    y=1.055-i*.036
+    width=.176+i*.012
+    armor_shell([(0,y-.023,-.005,width,.131),(0,y-.008,-.006,width+.007,.137),
+                 (0,y+.019,-.006,width-.006,.121)],
+                'pelvis','fauld',sides=12,ridge=.007,neckline=.0)
 # Neck binding follows the actual V-shaped opening, with no cross-chest rope.
 for side in (-1,1):
     tube([(side*.212,1.438,.026),(side*.175,1.429,.082),
@@ -326,12 +348,15 @@ for suffix in ('l','r'):
     loft([(x,.13,-.015,.069,.073),(x,.22,-.014,.077,.077),(x,.39,-.008,.091,.080),(x,.485,.003,.077,.073)],BLUE,'calf_'+suffix,sides=24)
     tube([(x-.075,.46,.035),(x-.058,.475,.066),(x,.48,.081),(x+.058,.475,.066),(x+.075,.46,.035)],[.009]*5,GOLD,'calf_'+suffix)
     tube([(x,.17,.063),(x,.29,.079),(x,.43,.083)],[.007]*3,SILVER,'calf_'+suffix,8)
-    # A rounded toe and stacked sabaton plates instead of a chamfered box.
-    ellipsoid((x,.087,.075),(.092,.071,.19),BLUE,'foot_'+suffix,12,24)
-    ellipsoid((x,.038,.083),(.097,.025,.193),LEATHER,'foot_'+suffix,8,24)
+    # Long, layered sabatons have a firm toe box and separate leather outsole.
+    armor_shell([(x,.044,.056,.073,.146),(x,.070,.062,.081,.154),
+                 (x,.107,.035,.076,.125),(x,.145,.010,.062,.078)],
+                'foot_'+suffix,'sabaton',sides=12,ridge=.010,neckline=0.0)
+    loft([(x,.015,.056,.073,.147),(x,.037,.056,.082,.157)],LEATHER,'foot_'+suffix,sides=14,steps=1)
     for i in range(3):
-        z=.09+i*.045
-        tube([(x-.08,.094,z),(x-.057,.143,z+.008),(x,.156,z+.012),(x+.057,.143,z+.008),(x+.08,.094,z)],[.007]*5,GOLD if i==2 else SILVER,'foot_'+suffix,8,2)
+        z=.065+i*.040
+        tube([(x-.067,.074,z),(x-.043,.123,z+.008),(x,.137-i*.012,z+.012),
+              (x+.043,.123,z+.008),(x+.067,.074,z)],[.0037]*5,SILVER,'foot_'+suffix,6,1)
 
 # Arms: fabric joints, curved pauldrons, cuffs and fingers folded around real grips.
 for suffix in ('l','r'):
@@ -344,19 +369,26 @@ for suffix in ('l','r'):
     # the shoulder without exceeding its former envelope or adding bones.
     center=shoulder+Vector((side*.018,.005,0))
     cx,cy,cz=center
-    armor_shell([(cx+side*.016,cy-.099,cz,.086,.069),
-                 (cx+side*.017,cy-.085,cz,.091,.075),
-                 (cx+side*.020,cy-.042,cz,.096,.077),
-                 (cx+side*.011,cy-.009,cz,.075,.063)],
-                'upperarm_'+suffix,'pauldron',sides=12,ridge=.005,slope=-side*.012)
-    armor_shell([(cx+side*.024,cy-.034,cz,.109,.087),
-                 (cx+side*.024,cy-.020,cz,.111,.087),
-                 (cx+side*.016,cy+.043,cz,.097,.078),
-                 (cx,cy+.087,cz,.061,.052),
-                 (cx-side*.006,cy+.101,cz,.021,.019)],
-                'upperarm_'+suffix,'pauldron',sides=12,ridge=.006,slope=-side*.018)
-    mid=elbow.lerp(hand,.58)
-    ellipsoid(mid+Vector((0,0,.025)),(.12,.083,.091),BLUE,'lowerarm_'+suffix,12,24)
+    # Floating lames sit under a sharply sloped, overlapping shoulder plate.
+    for layer in range(3):
+        h=cy-.142+layer*.048
+        wide=.074+layer*.017
+        off=side*(.019+layer*.008)
+        armor_shell([(cx+off,h,cz,wide,.066),
+                     (cx+off,h+.015,cz,wide+.012,.074),
+                     (cx+off,h+.055,cz,wide-.004,.068)],
+                    'upperarm_'+suffix,'pauldron',sides=12,ridge=.006,slope=-side*.021)
+    armor_shell([(cx+side*.019,cy-.018,cz,.129,.104),
+                 (cx+side*.020,cy+.022,cz,.124,.098),
+                 (cx+side*.004,cy+.069,cz,.102,.081),
+                 (cx-side*.013,cy+.100,cz,.039,.053)],
+                'upperarm_'+suffix,'pauldron',sides=12,ridge=.013,slope=-side*.028)
+    mid=elbow.lerp(hand,.55)
+    armor_shell([(mid.x,mid.y-.077,mid.z+.026,.087,.072),
+                 (mid.x,mid.y-.025,mid.z+.027,.094,.077),
+                 (mid.x,mid.y+.032,mid.z+.025,.085,.071),
+                 (mid.x,mid.y+.078,mid.z+.020,.062,.055)],
+                'lowerarm_'+suffix,'vambrace',sides=12,ridge=.011)
     for t in (.12,.90):
         p=elbow.lerp(hand,t)
         tube([p+Vector((0,-.06,-.035)),p+Vector((0,-.065,.025)),p+Vector((0,0,.082)),p+Vector((0,.065,.025)),p+Vector((0,.06,-.035))],[.012]*5,GOLD,'lowerarm_'+suffix,8)
@@ -405,19 +437,19 @@ nr,ns=8,28
 def helmet_bottom(a):
     # Open front aperture: brow clears the eyes; side and rear protect the head.
     # Keep the center aperture clear while extending the side guards lower.
-    return 1.605+.228*max(0,math.cos(a))**.70
+    return 1.582+.207*max(0,math.cos(a))**.70
 
 def helmet_shell(a,y):
-    # Deliberate polygonal steel silhouette rather than a spherical dome.
-    # Facet flats are strongest across the temples and soften toward the crown.
-    phase=math.tau/12
-    facet=1.0-.037*(1-math.cos(12*a))/2
+    # The crest follows an asymmetric sallet: almost flat brow, long plated nape.
+    facet=1.0-.061*(1-math.cos(10*a))/2
+    back=max(0.0,-math.cos(a))**2
     t=max(0.,min(1.,(y-1.65)/.27))
-    taper=1.0-.24*t*t
-    crown=math.sqrt(max(.004,1-((y-1.744)/.181)**2))
-    width=(.189*crown+.011)*facet*taper
-    depth=(.154*crown+.010)*facet*taper
-    return (math.sin(a)*width,y,-.030+math.cos(a)*depth)
+    taper=1.0-.18*t*t
+    crown=math.sqrt(max(.004,1-((y-1.747)/.183)**2))
+    width=(.176*crown+.010)*facet*taper
+    depth=(.151*crown+.011)*facet*taper
+    point=-.112*back*(1.0-t)**1.4
+    return (math.sin(a)*width,y,-.035+math.cos(a)*depth+point)
 
 for j in range(nr):
     t=j/(nr-1)
@@ -437,26 +469,34 @@ for i in range(ns):
 mesh(pts,faces,BLUE,'Head',uv)
 brim=[helmet_shell(math.tau*i/ns,helmet_bottom(math.tau*i/ns)) for i in range(ns+1)]
 tube(brim,[.010]*len(brim),GOLD,'Head',8,1)
-# A raised angular brow visor gives the face opening a purposeful top edge.
-# Keep the brow above the eyes; side guards frame, not cover, the expression.
-plate([(-.155,1.819),(-.105,1.846),(0,1.862),(.105,1.846),(.155,1.819),
-       (.119,1.805),(0,1.814),(-.119,1.805)],.137,.019,SILVER,'Head',.004)
-tube([(-.155,1.818,.149),(-.090,1.843,.164),(0,1.853,.169),
-      (.090,1.843,.164),(.155,1.818,.149)],
-     [.009,.010,.012,.010,.009],GOLD,'Head',10,3)
+# A closed sallet with a narrow sight slit. This is a layered mesh, not a
+# texture painted over the previous head. Existing facial morphs are retained.
+plate([(-.174,1.753),(-.146,1.796),(0,1.814),(.146,1.796),(.174,1.753),
+       (.142,1.711),(0,1.728),(-.142,1.711)],.145,.030,BLUE,'Head',.006)
+plate([(-.154,1.704),(-.115,1.709),(0,1.714),(.115,1.709),(.154,1.704),
+       (.151,1.626),(.092,1.586),(0,1.570),(-.092,1.586),(-.151,1.626)],.179,.037,BLUE,'Head',.006)
+plate([(-.132,1.711),(-.116,1.718),(0,1.725),(.116,1.718),(.132,1.711),
+       (.11,1.707),(0,1.710),(-.11,1.707)],.219,.003,DARK,'Head',.002)
+tube([(-.139,1.750,.174),(-.079,1.781,.181),(0,1.791,.187),
+      (.079,1.781,.181),(.139,1.750,.174)],
+     [.0038,.005,.006,.005,.0038],GOLD,'Head',7,2)
+tube([(0,1.699,.216),(0,1.660,.219),(0,1.591,.211)],[.005,.008,.004],SILVER,'Head',6,2)
 for side in (-1,1):
-    # Angular cheek guard below the temple, leaving the center face exposed.
-    plate([(side*.156,1.792),(side*.189,1.746),(side*.180,1.662),
-           (side*.130,1.602),(side*.132,1.694)],.057,.021,BLUE,'Head',.004)
-    tube([(side*.156,1.793,.063),(side*.185,1.734,.075),
-          (side*.172,1.658,.091),(side*.133,1.607,.099)],
-         [.010,.012,.010,.004],GOLD,'Head',10,3)
-    ellipsoid((side*.182,1.699,-.028),(.019,.046,.050),GOLD,'Head',10,20)
-    ellipsoid((side*.195,1.699,-.028),(.010,.027,.027),GEM,'Head',10,20)
-    # Two inset crown rails break up the otherwise continuous blue shell.
-    tube([(side*.100,1.827,.089),(side*.121,1.862,.045),
-          (side*.108,1.895,-.050),(side*.075,1.869,-.144)],
-         [.008,.010,.009,.004],SILVER,'Head',10,4)
+    for i in range(3):
+        off=-i*.053
+        plate([(side*.149,1.770+off),(side*.175,1.757+off),
+               (side*.160,1.708+off),(side*.128,1.720+off)],.066+i*.009,.018,BLUE,'Head',.004)
+    for y in [1.749,1.697,1.646]:
+        ellipsoid((side*.146,y,.097),(.006,.006,.006),GOLD,'Head',5,8)
+    for i in range(3):
+        ellipsoid((side*(.035+i*.018),1.661-i*.004,.218),(.003,.006,.002),DARK,'Head',5,6)
+    tube([(side*.093,1.836,.085),(side*.112,1.874,.032),
+          (side*.104,1.893,-.071),(side*.066,1.846,-.180)],
+         [.006,.008,.008,.004],SILVER,'Head',8,3)
+# Slim two-stage gorget connects the helm to a tailored arming collar.
+loft([(0,1.419,.004,.115,.099),(0,1.440,.005,.111,.105),
+      (0,1.482,.006,.102,.091),(0,1.501,.009,.085,.080)],BLUE,'neck_01',sides=14,steps=1)
+loft([(0,1.453,.01,.110,.105),(0,1.465,.01,.107,.103)],GOLD,'neck_01',sides=14,steps=1)
 # Spine and swept crest stay Head-weighted with the original 'plume' morph tag.
 tube([(0,1.829,.112),(0,1.893,.051),(0,1.927,-.032),
       (0,1.879,-.147),(0,1.755,-.184)],
@@ -500,9 +540,16 @@ star(x,y-.018,z+.135,.096,GOLD,'lowerarm_l')
 
 # Keep source-space coordinates so expressions use the identical head transform.
 SOURCE_POSITIONS=[game(Vector(v)) for v in V]
+# Keep the distinctive red crest, but tuck it close to the forged helmet.
+for i,tag in enumerate(TAGS):
+    if tag=='plume':
+        p=SOURCE_POSITIONS[i]
+        p.y=1.91+(p.y-1.91)*.69
+        p.z=-.05+(p.z+.05)*.67
+        p.x*=.77
 def head_point(p):
     pivot=REST['Head'];d=Vector(p)-pivot
-    return pivot+Vector((d.x*1.12,d.y*1.05,d.z*1.06))
+    return pivot+Vector((d.x*.80,d.y*.86,d.z*.83))
 
 # Create a single skinned mesh, named surfaces, UVs and facial/secondary morphs.
 for i,weights in enumerate(WEIGHTS):
@@ -584,21 +631,52 @@ blend=EDITABLE/'knight.blend'
 bpy.ops.wm.save_as_mainfile(filepath=str(blend))
 bpy.ops.export_scene.gltf(filepath=str(DEST/'knight.glb'),export_format='GLB',use_selection=True,export_animations=False,export_skins=True,export_morph=True,export_attributes=True,export_yup=True)
 binary=DEST/'knight.glb'
+_, export_doc, stock_binary = load_glb(binary)
+export_rig=rig_signature(export_doc,stock_binary)
+assert set(export_rig)==set(_REFERENCE_RIG)
+for name,rest in export_rig.items():
+    for key,value in rest.items():
+        reference=_REFERENCE_RIG[name][key]
+        if isinstance(value,(list,tuple)) and isinstance(reference,(list,tuple)):
+            assert len(value)==len(reference) and all(abs(a-b)<1e-6 for a,b in zip(value,reference)), (name,key)
+        else:
+            assert value==reference, (name,key)
+stock_binary=bytearray(stock_binary)
+skin=export_doc['skins'][0]
+accessor=export_doc['accessors'][skin['inverseBindMatrices']]
+view=export_doc['bufferViews'][accessor['bufferView']]
+stride=view.get('byteStride',64)
+offset=view.get('byteOffset',0)+accessor.get('byteOffset',0)
+for j,idx in enumerate(skin['joints']):
+    node=export_doc['nodes'][idx]
+    name=node['name']
+    reference=_REFERENCE_RIG[name]
+    for key,default in {'translation':[0,0,0],'rotation':[0,0,0,1],'scale':[1,1,1],'matrix':None}.items():
+        if reference[key]==default:node.pop(key,None)
+        else:node[key]=reference[key]
+    struct.pack_into('<16f',stock_binary,offset+j*stride,*reference['inverse_bind'])
+doc_bytes=json.dumps(export_doc,separators=(',',':')).encode()
+doc_bytes+=b' '*((-len(doc_bytes))%4)
+binary.write_bytes(struct.pack('<4sII',b'glTF',2,28+len(doc_bytes)+len(stock_binary))+
+    struct.pack('<II',len(doc_bytes),0x4E4F534A)+doc_bytes+
+    struct.pack('<II',len(stock_binary),0x004E4942)+stock_binary)
+_, checked_doc, checked_bin=load_glb(binary)
+assert rig_signature(checked_doc,checked_bin)==_REFERENCE_RIG, "Exact rest rig preservation failed"
 manifest={
- 'character':'knight','revision':'mr-art-038-replacement-upper-armor','source_generator':'tools/build_knight_asset.py',
+ 'character':'knight','revision':'iron-vanguard-higher-fidelity-silhouette','source_generator':'tools/build_knight_asset.py',
  'blender_version':bpy.app.version_string,'mesh_vertices':len(V),'triangles':triangle_count,
  'material_surfaces':1,'painted_material_regions':len(MATS),'bones':len(rig.data.bones),'morph_targets':MORPHS,
  'morph_affected_vertices':affected,
  'blink_closure_y':head_point(Vector((0,1.704,0))).y,
  'asset_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'asset_bytes':binary.stat().st_size,
  'rig_source':'Quaternius Universal Base Characters, CC0 1.0; original skeleton retained',
- 'geometry':'New Lamont Labs mesh, costume, face, helmet, plume, weapon and shield, authored by the source generator',
+ 'geometry':'Original Lamont Labs geometry with a reauthored profile: smaller closed sallet helm, angled articulated pauldrons, layered waist and sabatons',
  'base_body_mesh_reused':False,'motion_source':'Existing Quaternius CC0 authored-motion library, sampled by game/rig_motion.gd',
  'concept_reference':'MysticRun fantasy heroes concept sheet, November 3, 2026',
  'texture_method':'UV-mapped mesh with linear per-vertex authored color gradients; secondary UV stores metallic/roughness values for one runtime material; no bitmap texture atlas in this revision',
  'physical_phone_tested':False,
- 'visual_status':'HOLD: approved concept PNG unavailable; no exact-match certification',
- 'bounded_change':'Replacement cuirass, articulated two-lame pauldrons, turquoise four-point star and armor-only satin finish; existing head, plume, cape, limbs, weapons, rig and morph rules retained',
+ 'visual_status':'Rendering review only; physical phone not tested',
+ 'bounded_change':'Reauthored geometry above original 65-bone rig, with six face and crest morphs retained; no collision profile, Android signer or runtime ABI changes',
 }
 (DEST/'PROVENANCE.json').write_text(json.dumps(manifest,indent=2)+'\n')
 # Rebuilding owned geometry must update its exact byte record, never its rights.
@@ -608,6 +686,6 @@ if registry_path.is_file():
     entry=next(e for e in registry['assets'] if e['id']=='mysticrun-authored-knight')
     assert entry['publisher']=='Lamont Labs' and entry['license']=='LicenseRef-LamontLabs-Original'
     entry['files']=[{'path':binary.relative_to(ROOT).as_posix(),'sha256':manifest['asset_sha256'],'bytes':manifest['asset_bytes']}]
-    entry['modifications']=['Original weighted face, costume and equipment; refined open helmet and six facial/secondary morph targets.','Retained previously admitted CC0 humanoid skeleton; original body mesh not reused.']
+    entry['modifications']=['Original closed sallet silhouette with reduced head scale; segmented armor, waist plates and sabatons.','Six facial/secondary morph targets and admitted CC0 skeleton retained; original CC0 body mesh not reused.']
     registry_path.write_text(json.dumps(registry,indent=2)+'\n')
 print('KNIGHT_ASSET',json.dumps(manifest))

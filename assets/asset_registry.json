@@ -126,8 +126,8 @@
         "bytes": 591
       },
       "modifications": [
-        "Original weighted face, costume and equipment; refined open helmet and six facial/secondary morph targets.",
-        "Retained previously admitted CC0 humanoid skeleton; original body mesh not reused."
+        "Original closed sallet silhouette with reduced head scale; segmented armor, waist plates and sabatons.",
+        "Six facial/secondary morph targets and admitted CC0 skeleton retained; original CC0 body mesh not reused."
       ],
       "derived_from": [
         "quaternius-base-characters"
@@ -135,8 +135,8 @@
       "files": [
         {
           "path": "assets/characters/knight/knight.glb",
-          "sha256": "0600c08ef102d93d8a15205b667ad18ea825eaf5ebd96ad97decfa0b1f39bc97",
-          "bytes": 1633352
+          "sha256": "e8e5c0c0d31390c3d7477d6d7ce3b235bfc5c659082457014436a9668efdd160",
+          "bytes": 1589568
         }
       ]
     },

@@ -362,7 +362,7 @@ func _menu_stage(delta: float) -> void:
 	world.set_gaps(menu_clear_rows,0);world.update(0,delta)
 	motor.position=Vector3.ZERO;motor.velocity=Vector3.ZERO
 	var active:Node3D=heroes[selected]
-	active.use_live_rig(false)
+	active.use_live_rig(selected=="knight")
 	active.rotation=Vector3.ZERO;active.facing=.12;active.body.rotation.y=.12
 	active.moving=false;active.airborne=false;active.sliding=false;active.lean=0
 	active.animate(delta)
