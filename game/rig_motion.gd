@@ -50,7 +50,7 @@ func power() -> void: power_clock=0.0
 
 func _pose(clip_name: String, time: float) -> Dictionary:
 	var animation: Animation = clips[clip_name]
-	var at := fposmod(time,animation.length) if clip_name in ["Idle","Sprint","Jump","Slide","Crouch_Fwd"] else minf(time,animation.length-0.001)
+	var at := fposmod(time,animation.length) if clip_name in ["Idle","Sprint","Slide","Crouch_Fwd"] else minf(time,animation.length-0.001)
 	var result: Dictionary = {}
 	var source: Dictionary = source_rests[clip_name]
 	for track in range(animation.get_track_count()):
@@ -72,7 +72,8 @@ func advance(delta: float, moving: bool, airborne: bool, sliding: bool, kind: St
 	if next != locomotion:
 		locomotion=next
 		motion_clock=0.0
-	motion_clock+=delta*(1.12*locomotion_rate if next=="Sprint" else locomotion_rate if next=="Crouch_Fwd" else 1.0)
+	# Fit the jump clip to the actual vertical arc instead of restarting it in mid-air.
+	motion_clock+=delta*(1.12*locomotion_rate if next=="Sprint" else locomotion_rate if next=="Crouch_Fwd" else float(clips.Jump.length)/.64 if next=="Jump" else 1.0)
 	attack_clock+=delta
 	power_clock+=delta
 	var pose := _pose(locomotion,motion_clock)

@@ -61,7 +61,7 @@ var impact_left:float=0
 var impact_text:String=""
 var impact_color:=Color("75f3da")
 var countdown_text:String="READY"
-var control_hint:String="HOLD YOUR PHONE COMFORTABLY"
+var control_hint:String="SWIPE TO MOVE  ·  TAP TO ATTACK"
 var top_pad:float=22
 var bottom_pad:float=16
 var fade:GradientTexture2D
@@ -160,7 +160,7 @@ func update_session(data:Dictionary,shards:int) -> void:
 	var steering:=str(data.get("steering","THUMB"))
 	thumb_pad.visible=steering=="THUMB";thumb_pad.accent=ACCENTS[hero]
 	game_buttons.strike.visible=steering=="SWIPE"
-	labels.combat_hint.text="PRESS STRIKE!" if steering=="SWIPE" else "SWIPE TO STRIKE!"
+	labels.combat_hint.text="TAP TO ATTACK!" if steering=="SWIPE" else "SWIPE TO STRIKE!"
 	labels.combo.text="%d IN A ROW!"%int(data.get("combo",0));labels.combo.visible=int(data.get("combo",0))>=3
 	labels.guide_title.text=guide_title;labels.guide_detail.text=guide_detail;labels.guide_title.visible=not guide_title.is_empty();labels.guide_detail.visible=not guide_detail.is_empty()
 	labels.secret_hint.text=secret_hint;labels.secret_hint.visible=not secret_hint.is_empty()

@@ -72,6 +72,7 @@ func run() -> void:
 	await game._capture("late-run-lab-setup")
 	await click("lab_start")
 	expect(game.ui.mode=="countdown" and is_equal_approx(game.distance,Lab.START),"Ready screen starts exactly 1,200 m into Endless")
+	expect(int(game.world.biome_state.chapter)==int(game.world.Biomes.sample(Lab.START).chapter),"Countdown initializes scenery at the actual test start")
 	expect(not game.guided_intro and not game.rows.is_empty(),"No onboarding obstructs late encounters")
 	var first:Array=layout()
 	var distinct_sites:Dictionary={}

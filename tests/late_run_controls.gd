@@ -48,7 +48,7 @@ func run() -> void:
 	game=load("res://scenes/main.tscn").instantiate()
 	game.testing=true
 	game.profile.practice_complete=true
-	game.profile.settings.control_mode="lane_swipe"
+	check(game.profile.settings.control_mode=="lane_swipe","Fresh defaults use swipe and tap, not tilt")
 	root.add_child(game)
 	await frames(5)
 	game.qa=true;game._start_run();game.qa=false
@@ -57,6 +57,7 @@ func run() -> void:
 	game.distance=1200.0;game.core.distance_mm=1200000
 	game.next_row=1400.0
 	await frames(6)
+	check(game.heroes.knight.runner_model.visible and not game.heroes.knight.motion_art.visible,"Gameplay uses the live rig instead of the cutout")
 	check(game.run_speed>22,"The test is in the fast part of Endless")
 	check(game.ui.game_buttons.strike.visible and not game.ui.thumb_pad.visible,"SWIPE shows Strike instead of a thumb pad")
 	var count:int=game.qa_attacks
@@ -80,6 +81,37 @@ func run() -> void:
 		root.push_input(click,true)
 		await frames(2)
 	check(game.qa_attacks==count+1,"The visible Strike button uses the actual attack path")
+
+	await frames(28)
+	var field:=Vector2(game.ui.size.x*.48,game.ui.size.y*.55)
+	touch(field,true)
+	await frames(2)
+	touch(field,false)
+	await frames(2)
+	check(game.qa_attacks==count+2,"A tap on the playfield attacks once")
+	await frames(28)
+	touch(field,true)
+	drag(field+Vector2(28,24))
+	drag(field)
+	touch(field,false)
+	await frames(2)
+	check(game.qa_attacks==count+2,"A diagonal drag that returns is not a tap")
+	touch(field,true)
+	await frames(19)
+	touch(field,false)
+	await frames(2)
+	check(game.qa_attacks==count+2,"A held finger is not a tap")
+	touch(field,true)
+	var cancelled:=InputEventScreenTouch.new()
+	cancelled.pressed=false;cancelled.canceled=true;cancelled.index=7;cancelled.position=field
+	root.push_input(cancelled,true)
+	await frames(2)
+	check(game.qa_attacks==count+2,"Cancelled touches never attack")
+	await swipe(Vector2(-95,0))
+	await swipe(Vector2(95,0))
+	await frames(16)
+	check(game.lane==1 and absf(game.motor.position.x)<.05,"Fast reversal settles in the newest lane")
+	check(game.qa_attacks==count+2,"Reversing direction never fires a strike")
 
 	game.set_physics_process(false)
 	clear_rows()

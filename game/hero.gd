@@ -94,6 +94,8 @@ var was_airborne:bool=false
 var landing_spring:float=0.0
 var cape_fabric:ShaderMaterial
 var authored_mesh:MeshInstance3D
+var runner_model:Node3D
+var live_rig:bool=false
 var concept_sprite:Sprite3D
 var motion_art:MeshInstance3D
 var concept_atlas:Texture2D
@@ -165,6 +167,7 @@ func _build() -> void:
 	var model_path:String="res://assets/characters/"+identity+"/"+identity+".glb"
 	var model: Node3D=(load(model_path) as PackedScene).instantiate()
 	body.add_child(model)
+	runner_model=model
 	skeleton=model.find_child("Skeleton3D",true,false)
 	for child in skeleton.get_children():
 		if child is MeshInstance3D:
@@ -342,9 +345,15 @@ func _build_cape(width: float, top: float, bottom: float, z: float) -> void:
 			Geo.segment(cape,previous,point,.007,mats.gold)
 			previous=point
 
+func use_live_rig(enabled:bool) -> void:
+	if live_rig==enabled:return
+	live_rig=enabled
+	runner_model.visible=enabled
+	motion_art.visible=not enabled
+
 func animate(delta: float) -> void:
 	clock+=delta
-	if is_instance_valid(concept_sprite):
+	if not live_rig and is_instance_valid(concept_sprite):
 		var view:String="front" if absf(wrapf(facing,-PI,PI))<PI*.5 else "rear"
 		concept_view=view
 		var next_texture:Texture2D=_concept_texture_for(view)
@@ -374,14 +383,15 @@ func animate(delta: float) -> void:
 		body.rotation.x=-.08*threat_intensity
 	skeleton.force_update_all_bone_transforms()
 	var special:float=sin(clampf(power_time/.7,0,1)*PI);var cheer:float=0 if reduced_motion else sin(celebration_left*11)*minf(1,celebration_left*2)
-	var stride:float=sin(clock*13*motion.locomotion_rate)
 	if was_airborne and not airborne:landing_spring=.24
 	was_airborne=airborne;landing_spring=maxf(0,landing_spring-delta)
 	var spring:float=0 if reduced_motion else sin(landing_spring/.24*PI)*.11
-	var bounce:float=0 if reduced_motion or not moving or airborne or sliding else (1.0-cos(clock*TAU*4.3*motion.locomotion_rate))*.012
-	var squash:float=0 if reduced_motion or not moving or airborne or sliding else cos(clock*26*motion.locomotion_rate)*.025
-	body.position.y=bounce+(0.0 if reduced_motion else sin(clock*2)*.014)+absf(cheer)*.16
-	body.scale=Vector3(base_scale*1.12*(1+special*.10+spring-squash*.5),base_scale*.98*(1-special*.08-spring+squash),base_scale*1.12*(1+special*.10+spring-squash*.5))
+	# The authored pelvis provides the foot rhythm. Don't stack an unrelated pogo/squash cycle on it.
+	body.position.y=(0.0 if reduced_motion or moving else sin(clock*2)*.014)+absf(cheer)*.16
+	body.scale=Vector3(base_scale*1.12*(1+special*.10+spring),base_scale*.98*(1-special*.08-spring),base_scale*1.12*(1+special*.10+spring))
+	if live_rig:
+		body.scale=Vector3.ONE*base_scale
+		body.position.y-=spring*.24
 	if is_instance_valid(cape_fabric):
 		cape_fabric.set_shader_parameter("motion_amount",0.0 if reduced_motion else (1.0 if moving else 0.25))
 		cape_fabric.set_shader_parameter("motion_speed",clampf(motion.locomotion_rate,0.55,1.65) if moving else 0.5)

@@ -287,26 +287,30 @@ func update(distance: float, delta: float) -> void:
 		mat.set_shader_parameter("bend",course_bend)
 		mat.set_shader_parameter("course_distance",distance)
 		mat.set_shader_parameter("flat_course",flat_course)
-	var offset := fposmod(distance, CHUNK)
+	var first_piece:=floori(distance/CHUNK)-1
 	for index in range(chunks.size()):
-		chunks[index].position.z = 24.0 + offset - index * CHUNK
-		var piece:int=floori((distance-chunks[index].position.z)/CHUNK)
+		var piece:int=first_piece+index
+		var slot:=posmod(piece,chunks.size())
+		chunks[slot].position.z=distance-float(piece)*CHUNK
+		chunks[slot].set_meta("station_piece",piece)
 		var variant:int=PIECE_ORDER[posmod(piece,PIECE_ORDER.size())]
-		if int(chunks[index].get_meta("variant",-1))!=variant:
-			chunks[index].mesh=themes[current_theme][variant]
-			chunks[index].set_meta("variant",variant)
-			chunks[index].set_meta("piece_name",PIECE_NAMES[variant])
+		if int(chunks[slot].get_meta("variant",-1))!=variant:
+			chunks[slot].mesh=themes[current_theme][variant]
+			chunks[slot].set_meta("variant",variant)
+			chunks[slot].set_meta("piece_name",PIECE_NAMES[variant])
 		var secret_key:String=secret_level+"/"+secret_theme
-		var piece_theme:String=Biomes.sample(maxf(0,distance-chunks[index].position.z)).key if biome_progression else current_theme
+		var piece_theme:String=Biomes.sample(maxf(0,float(piece)*CHUNK)).key if biome_progression else current_theme
 		var intended:Mesh=secret_meshes[secret_key] if secret_meshes.has(secret_key) else themes[piece_theme][variant]
-		if chunks[index].mesh!=intended:chunks[index].mesh=intended
+		if chunks[slot].mesh!=intended:chunks[slot].mesh=intended
 	for i in range(lanterns.size()):
 		lanterns[i].position.z=14-fposmod(i*19.0-distance*.8,160.0)
 		lanterns[i].position.y=5.5+(i%3)*1.8+(0.0 if reduced_motion else sin(elapsed*1.4+i)*.45)
 		lanterns[i].rotation.z=0 if reduced_motion else sin(elapsed*1.8+i)*.12
 	for prop in sky_props:
 		var i:int=prop.get_meta("index")
-		prop.position.z=-24.0-fposmod(i*37.0-distance*.25,210.0)
+		# Recycle to the far skyline only after a silhouette has left the near layer.
+		prop.position.z=30.0-fposmod(i*37.0-distance*.25,266.0)
+		prop.visible=prop.visible and prop.position.z<12.0 and prop.position.z> -218.0
 		prop.position.y=12.0+(i%3)*4.0+(0.0 if reduced_motion else sin(elapsed*.9+i)*.65)
 		prop.rotation.z=0.0 if reduced_motion else sin(elapsed*1.2+i)*.055
 	for i in range(sky_birds.size()):
