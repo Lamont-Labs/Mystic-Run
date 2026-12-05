@@ -4,7 +4,18 @@ const FrontEnd=preload("res://game/front_end.gd")
 const Pad=preload("res://game/steering_pad.gd")
 const Secrets=preload("res://core/secret_catalog.gd")
 const WHITE:=Color("f1f7ff")
+const INK:=Color("111a2d")
+const HAZARD_COLORS:={"barrier":Color("ffd280"),"beam":Color("87edff"),"gap":Color("ff9879")}
+const INCOMING:=Color("ffda86")
+const ATTACK_NOW:=Color("8affdf")
+const BUTTON_MIN:=112.0
 const ACCENTS:={"knight":Color("7dedf0"),"gargoyle":Color("84f3ce"),"witch":Color("d0a2ff")}
+class PauseButton:
+	extends Button
+	func _draw() -> void:
+		var centre:=size*.5
+		for offset in [-10.0,4.0]:
+			draw_rect(Rect2(centre+Vector2(offset,-12),Vector2(6,24)),WHITE)
 class SpecialButton:
 	extends Button
 	var hero:String="knight"
@@ -65,6 +76,7 @@ var control_hint:String="SWIPE TO MOVE  ·  TAP TO ATTACK"
 var top_pad:float=22
 var bottom_pad:float=16
 var fade:GradientTexture2D
+var cue_card:StyleBoxFlat
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	title_font=load("res://assets/fonts/bangers.ttf")
@@ -73,25 +85,31 @@ func _ready() -> void:
 	for hero in Secrets.HEROES:portraits[hero]=load("res://assets/illustrations/"+hero+"-comic-v1.png")
 	var gradient:=Gradient.new();gradient.offsets=PackedFloat32Array([0,.23,.75,1]);gradient.colors=PackedColorArray([Color(.04,.08,.17,.65),Color(.04,.08,.17,0),Color(.04,.08,.17,0),Color(.04,.08,.17,.5)])
 	fade=GradientTexture2D.new();fade.gradient=gradient;fade.fill_from=Vector2.ZERO;fade.fill_to=Vector2(0,1)
-	for definition in [["distance",64,true],["unit",15,false],["score",22,false],["district",22,true],["objective",17,false],["message",30,true],["guide_title",38,true],["guide_detail",24,false],["combat_hint",30,true],["countdown",112,true],["ready_caption",24,false],["combo",25,true],["secret_hint",27,true],["speed",24,false],["steering",16,false],["ability",18,false]]:
+	cue_card=StyleBoxFlat.new()
+	cue_card.bg_color=INK
+	cue_card.border_color=INCOMING
+	cue_card.set_border_width_all(2)
+	cue_card.set_corner_radius_all(18)
+	for definition in [["distance",64,true],["unit",15,false],["score",22,false],["district",22,true],["objective",17,false],["message",30,true],["guide_title",38,true],["guide_detail",24,false],["combat_hint",26,false],["countdown",112,true],["ready_caption",24,false],["combo",25,true],["secret_hint",27,true],["speed",24,false],["steering",16,false],["ability",18,false]]:
 		var l:=Label.new();l.mouse_filter=Control.MOUSE_FILTER_IGNORE;l.add_theme_font_override("font",title_font if definition[2] else ui_font)
 		l.add_theme_font_size_override("font_size",definition[1]);l.add_theme_color_override("font_color",WHITE);l.add_theme_color_override("font_outline_color",Color("152641"));l.add_theme_constant_override("outline_size",4)
 		add_child(l);labels[definition[0]]=l
-	labels.unit.text="METRES";labels.combat_hint.text="SWIPE TO STRIKE!"
+	labels.unit.text="METRES";labels.combat_hint.text=""
+	labels.combat_hint.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	for key in ["message","guide_title","guide_detail","ready_caption","secret_hint"]:labels[key].autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var pause:=Button.new();pause.text="II";pause.add_theme_font_override("font",ui_font);pause.add_theme_font_size_override("font_size",30)
+	var pause:=PauseButton.new();pause.accessibility_name="Pause run";pause.tooltip_text="Pause run"
 	pause.add_theme_stylebox_override("normal",_style(false));pause.add_theme_stylebox_override("pressed",_style(true));pause.pressed.connect(func():intent.emit("pause",""));add_child(pause);game_buttons.pause=pause
-	var power:=SpecialButton.new();power.font=ui_font;power.add_theme_stylebox_override("normal",_style(false,true));power.add_theme_stylebox_override("pressed",_style(true,true));power.add_theme_stylebox_override("disabled",_style(false,true))
+	var power:=SpecialButton.new();power.font=ui_font;power.accessibility_name="Special ability";power.add_theme_stylebox_override("normal",_style(false,true));power.add_theme_stylebox_override("pressed",_style(true,true));power.add_theme_stylebox_override("disabled",_style(false,true))
 	power.pressed.connect(func():intent.emit("power",""));add_child(power);game_buttons.power=power
 	thumb_pad=Pad.new();thumb_pad.font=ui_font;add_child(thumb_pad)
-	var strike:=Button.new();strike.text="STRIKE";strike.add_theme_font_override("font",ui_font);strike.add_theme_font_size_override("font_size",25)
+	var strike:=Button.new();strike.text="ATTACK";strike.accessibility_name="Attack";strike.add_theme_font_override("font",ui_font);strike.add_theme_font_size_override("font_size",25)
 	strike.add_theme_stylebox_override("normal",_style(false));strike.add_theme_stylebox_override("pressed",_style(true))
 	strike.pressed.connect(func():intent.emit("strike",""));add_child(strike);game_buttons.strike=strike
 	var skip:=Button.new();skip.text="SKIP";skip.add_theme_font_override("font",ui_font);skip.add_theme_font_size_override("font_size",18);skip.add_theme_stylebox_override("normal",_style(false));skip.pressed.connect(func():intent.emit("skip_intro",""));add_child(skip);game_buttons.skip_intro=skip
 	front=FrontEnd.new();front.title_font=title_font;front.body_font=ui_font;front.portraits=portraits;add_child(front);front.intent.connect(func(a:String,v:String):intent.emit(a,v))
 	_layout();refresh()
 func _style(active:bool,circle:bool=false) -> StyleBoxFlat:
-	var s:=StyleBoxFlat.new();s.bg_color=Color("ae77de",.98) if active else Color("594184",.95);s.border_color=Color("ffe5a4");s.set_border_width_all(3);s.shadow_color=Color("302459",.5);s.shadow_size=3;s.shadow_offset=Vector2(0,5);s.set_corner_radius_all(80 if circle else 24);return s
+	var s:=StyleBoxFlat.new();s.bg_color=Color("385875") if active else Color("101d33",.99);s.border_color=Color("eac487");s.set_border_width_all(3);s.shadow_color=Color("302459",.5);s.shadow_size=3;s.shadow_offset=Vector2(0,5);s.set_corner_radius_all(80 if circle else 24);return s
 func _notification(what:int) -> void:
 	if what==NOTIFICATION_RESIZED and not labels.is_empty():_layout()
 func _place(key:String,at:Vector2,dimensions:Vector2,align:HorizontalAlignment=HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -109,17 +127,18 @@ func _layout() -> void:
 	_place("objective",Vector2(25,top_pad+96),Vector2(w-50,28),HORIZONTAL_ALIGNMENT_CENTER)
 	_place("guide_title",Vector2(30,top_pad+188),Vector2(w-180,110))
 	_place("guide_detail",Vector2(30,top_pad+300),Vector2(w-60,108))
-	_place("combat_hint",Vector2(w*.5-180,h-bottom_pad-242),Vector2(360,45),HORIZONTAL_ALIGNMENT_CENTER)
+	var cue_width:=minf(w-48,330)
+	_place("combat_hint",Vector2((w-cue_width)*.5,h-bottom_pad-228),Vector2(cue_width,56),HORIZONTAL_ALIGNMENT_CENTER)
 	_place("secret_hint",Vector2(30,h*.33),Vector2(w-60,100),HORIZONTAL_ALIGNMENT_CENTER)
 	_place("message",Vector2(28,h-bottom_pad-313),Vector2(w-56,100),HORIZONTAL_ALIGNMENT_CENTER)
 	_place("countdown",Vector2(0,h*.34),Vector2(w,150),HORIZONTAL_ALIGNMENT_CENTER)
 	_place("ready_caption",Vector2(30,h*.34+160),Vector2(w-60,90),HORIZONTAL_ALIGNMENT_CENTER)
 	if game_buttons.is_empty():return
-	game_buttons.pause.position=Vector2(w-122,top_pad);game_buttons.pause.size=Vector2(96,96)
-	game_buttons.power.position=Vector2(w-180,h-bottom_pad-178);game_buttons.power.size=Vector2(156,156)
-	game_buttons.skip_intro.position=Vector2(w-126,top_pad+188);game_buttons.skip_intro.size=Vector2(96,96)
+	game_buttons.pause.position=Vector2(w-24-BUTTON_MIN,top_pad);game_buttons.pause.size=Vector2(BUTTON_MIN,BUTTON_MIN)
+	game_buttons.power.position=Vector2(w-160,h-bottom_pad-154);game_buttons.power.size=Vector2(136,136)
+	game_buttons.skip_intro.position=Vector2(w-24-BUTTON_MIN,top_pad+188);game_buttons.skip_intro.size=Vector2(BUTTON_MIN,BUTTON_MIN)
 	thumb_pad.position=Vector2(28,h-bottom_pad-155);thumb_pad.size=Vector2(192,128)
-	game_buttons.strike.position=Vector2(28,h-bottom_pad-155);game_buttons.strike.size=Vector2(164,128)
+	game_buttons.strike.position=Vector2(24,h-bottom_pad-130);game_buttons.strike.size=Vector2(146,BUTTON_MIN)
 	queue_redraw()
 func set_mode(value:String) -> void:
 	mode=value
@@ -155,17 +174,32 @@ func update_session(data:Dictionary,shards:int) -> void:
 	labels.objective.text="LATE RUN LAB  ·  %02d s LEFT"%int(data.lab_time_left) if data.has("lab_time_left") else "%d / %d M TO THE EXIT"%[mini(int(data.distance_mm/1000),int(length)),int(length)]
 	labels.objective.visible=length>0
 	var hero:String=data.character;game_buttons.power.hero=hero;game_buttons.power.remaining=float(data.cooldowns[hero])/60
-	game_buttons.power.disabled=game_buttons.power.remaining>0 or data.phase in ["handoff","recovery","failed","completed","committed"]
+	game_buttons.power.disabled=not bool(data.get("power_available",true)) or game_buttons.power.remaining>0 or data.phase in ["handoff","recovery","failed","completed","committed"]
 	game_buttons.power.queue_redraw()
 	var steering:=str(data.get("steering","THUMB"))
 	thumb_pad.visible=steering=="THUMB";thumb_pad.accent=ACCENTS[hero]
-	game_buttons.strike.visible=steering=="SWIPE"
-	labels.combat_hint.text="TAP TO ATTACK!" if steering=="SWIPE" else "SWIPE TO STRIKE!"
+	game_buttons.strike.visible=steering=="SWIPE" and not bool(data.get("glide_active",false))
+	var cue:=combat_cue()
+	var next_text: String=""
+	if cue=="incoming":next_text="ENEMY AHEAD"
+	elif cue=="ready":next_text="TAP TO ATTACK" if steering=="SWIPE" else "SWIPE TO ATTACK"
+	elif cue=="glide":next_text="GLIDE · STEER TO RELICS"
+	elif cue=="glide_soon":next_text="AETHER GLIDE AHEAD"
+	if labels.combat_hint.text!=next_text:
+		labels.combat_hint.text=next_text
+		cue_card.border_color=ATTACK_NOW if cue in ["ready","glide","glide_soon"] else INCOMING
 	labels.combo.text="%d IN A ROW!"%int(data.get("combo",0));labels.combo.visible=int(data.get("combo",0))>=3
 	labels.guide_title.text=guide_title;labels.guide_detail.text=guide_detail;labels.guide_title.visible=not guide_title.is_empty();labels.guide_detail.visible=not guide_detail.is_empty()
 	labels.secret_hint.text=secret_hint;labels.secret_hint.visible=not secret_hint.is_empty()
-	labels.combat_hint.visible=combat_ready and guide_title.is_empty() and secret_hint.is_empty();game_buttons.skip_intro.visible=intro_active
+	labels.combat_hint.visible=not cue.is_empty();game_buttons.skip_intro.visible=intro_active
 	queue_redraw()
+func combat_cue() -> String:
+	if mode!="game" or not guide_title.is_empty() or not secret_hint.is_empty():return ""
+	if bool(session.get("glide_active",false)):return "glide"
+	if bool(session.get("glide_soon",false)) and not combat_warning:return "glide_soon"
+	if combat_ready:return "ready"
+	return "incoming" if combat_warning else ""
+
 func message(value:String,duration:float=1.8) -> void:labels.message.text=value;message_left=duration
 func impact(value:String,colour:Color) -> void:impact_text=value;impact_color=colour;impact_left=.35;queue_redraw()
 func pickup() -> void:
@@ -182,18 +216,51 @@ func _draw() -> void:
 	if fade==null or mode not in ["game","countdown"]:return
 	draw_texture_rect(fade,Rect2(Vector2.ZERO,size),false)
 	if mode=="countdown":return
-	for i in range(3):draw_rect(Rect2(28+i*35,top_pad+16,26,9),Color("ffd16b") if i<int(session.get("health",3)) else Color("5f6683"))
-	if combat_warning and threat_position.y>top_pad+170 and threat_position.y<size.y-bottom_pad-230:
-		var colour:Color=Color("8affdf") if combat_ready else Color("ffd16b");var radius:float=24 if combat_ready else 31
-		for sign_value in [-1,1]:draw_polyline(PackedVector2Array([threat_position+Vector2(sign_value*radius,-13),threat_position+Vector2(sign_value*(radius+7),0),threat_position+Vector2(sign_value*radius,13)]),colour,3,true)
+	for i in range(3):
+		var point:=Vector2(40+i*35,top_pad+19)
+		draw_colored_polygon(PackedVector2Array([point+Vector2(-10,0),point+Vector2(0,-10),point+Vector2(10,0),point+Vector2(0,10)]),Color("ffd68f") if i<int(session.get("health",3)) else Color("57657b"))
+	for marker in session.get("hazards",[]):
+		if guide_title.is_empty() and secret_hint.is_empty():_draw_hazard(marker)
+	var cue:=combat_cue()
+	if labels.combat_hint.visible:draw_style_box(cue_card,labels.combat_hint.get_rect())
+	if not cue.is_empty() and combat_warning:
+		var centre:=threat_position
+		var corridor:=Rect2(46,top_pad+174,size.x-92,maxf(0,size.y-bottom_pad-top_pad-430))
+		if corridor.has_point(centre):
+			var ready:=cue=="ready"
+			var colour:=ATTACK_NOW if ready else INCOMING
+			var radius:=24.0 if ready else 32.0
+			for side in [-1,1]:
+				var points:=PackedVector2Array([centre+Vector2(side*(radius-7),-12),centre+Vector2(side*radius,-12),centre+Vector2(side*radius,12),centre+Vector2(side*(radius-7),12)]) if ready else PackedVector2Array([centre+Vector2(side*(radius+6),-11),centre+Vector2(side*radius,0),centre+Vector2(side*(radius+6),11)])
+				draw_polyline(points,INK,7.0,true)
+				draw_polyline(points,colour,3.0,true)
 	var length:float=session.get("course_length",0)
 	if length>0:
 		draw_rect(Rect2(26,top_pad+126,size.x-52,3),Color("435574"));draw_rect(Rect2(26,top_pad+126,(size.x-52)*clampf(float(session.get("distance_mm",0))/1000/length,0,1),3),Color("8affdf"))
-	if impact_left>0:
-		var centre:=Vector2(size.x*.54,size.y*.53);var p:=PackedVector2Array()
+	if impact_left>0 and cue.is_empty():
+		var centre:=Vector2(size.x*.5,size.y-bottom_pad-197);var p:=PackedVector2Array()
 		for i in range(16):
-			var a:float=TAU*i/16;p.append(centre+Vector2(cos(a)*1.8,sin(a))*(48 if i%2==0 else 27))
+			var a:float=TAU*i/16;p.append(centre+Vector2(cos(a)*1.8,sin(a))*(33 if i%2==0 else 21))
 		draw_colored_polygon(p,Color(impact_color,minf(impact_left*4,.75)))
-		var w:float=title_font.get_string_size(impact_text,HORIZONTAL_ALIGNMENT_LEFT,-1,42).x;var at:Vector2=centre+Vector2(-w/2,13)
-		draw_string_outline(title_font,at,impact_text,HORIZONTAL_ALIGNMENT_LEFT,-1,42,7,Color("152641"));draw_string(title_font,at,impact_text,HORIZONTAL_ALIGNMENT_LEFT,-1,42,WHITE)
-	if flash>0:draw_rect(Rect2(Vector2.ZERO,size),Color(.7,.12,.16,flash*.20))
+		var w:float=title_font.get_string_size(impact_text,HORIZONTAL_ALIGNMENT_LEFT,-1,32).x;var at:Vector2=centre+Vector2(-w/2,13)
+		draw_string_outline(title_font,at,impact_text,HORIZONTAL_ALIGNMENT_LEFT,-1,32,7,Color("152641"));draw_string(title_font,at,impact_text,HORIZONTAL_ALIGNMENT_LEFT,-1,32,WHITE)
+	if flash>0 and not settings.get("reduced_motion",false):draw_rect(Rect2(Vector2.ZERO,size),Color(.7,.12,.16,flash*.20))
+
+func _draw_hazard(marker:Dictionary) -> void:
+	var point:Vector2=marker.point
+	var allowed:=Rect2(29,top_pad+146,size.x-58,maxf(0.0,size.y-top_pad-bottom_pad-380))
+	if not allowed.has_point(point):return
+	var kind:String=marker.kind
+	var colour:Color=HAZARD_COLORS.get(kind,WHITE)
+	draw_circle(point,19.0,INK)
+	draw_arc(point,19.0,0.0,TAU,24,colour,2.1,true)
+	var glyph:PackedVector2Array
+	match kind:
+		"gap":
+			glyph=PackedVector2Array([Vector2(-8,-8),Vector2(-2,-2),Vector2(-5,1),Vector2(4,4),Vector2(7,10)])
+		"beam":
+			glyph=PackedVector2Array([Vector2(-8,-5),Vector2(0,5),Vector2(8,-5)])
+		_:
+			glyph=PackedVector2Array([Vector2(-8,5),Vector2(0,-5),Vector2(8,5)])
+	for i in range(glyph.size()):glyph[i]+=point
+	draw_polyline(glyph,colour,3.0,true)

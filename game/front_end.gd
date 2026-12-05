@@ -5,15 +5,61 @@ const LateLab=preload("res://core/late_run_lab.gd")
 const Courses=preload("res://core/course_catalog.gd")
 const Progress=preload("res://core/progression.gd")
 const Secrets=preload("res://core/secret_catalog.gd")
-const INK:=Color("302459")
-const GOLD:=Color("ffcf58")
-const WHITE:=Color("fffbed")
-const MUTED:=Color("eadfff")
-const ACCENTS:={"knight":Color("65e8ef"),"gargoyle":Color("76e1be"),"witch":Color("be91ff")}
+const INK:=Color("09121e")
+const MIDNIGHT:=Color("111e30")
+const LINE:=Color("4c6678")
+const GOLD:=Color("f2cb91")
+const WHITE:=Color("f5f2e9")
+const MUTED:=Color("b9c9d2")
+const ACCENTS:={"knight":Color("92e8ee"),"gargoyle":Color("9de1c1"),"witch":Color("cab2fa")}
 const HEROES:={
- "knight":{"role":"THE VANGUARD","power":"SUNBURST","detail":"Swipe a sword strike. Sunburst sends a golden shockwave through nearby enemies.","cooldown":"8 SEC RECHARGE"},
- "gargoyle":{"role":"THE SKYBREAKER","power":"STONE POP","detail":"Swipe a claw strike. Stone Pop blasts nearby enemies with a stone burst.","cooldown":"7 SEC RECHARGE"},
- "witch":{"role":"THE RIFTWEAVER","power":"STARFALL","detail":"Swipe an arcane strike. Starfall zaps up to three enemies with starlight.","cooldown":"9 SEC RECHARGE"}}
+ "knight":{"role":"THE VANGUARD","power":"SUNBURST","detail":"Land a sword strike. Sunburst sends a golden shockwave through nearby enemies.","cooldown":"8 SEC RECHARGE"},
+ "gargoyle":{"role":"THE SKYBREAKER","power":"STONE POP","detail":"Land a claw strike. Stone Pop blasts nearby enemies with a stone burst.","cooldown":"7 SEC RECHARGE"},
+ "witch":{"role":"THE RIFTWEAVER","power":"STARFALL","detail":"Land an arcane strike. Starfall zaps up to three enemies with starlight.","cooldown":"9 SEC RECHARGE"}}
+class StageFrame:
+	extends Control
+	var tint:Color
+	var brass:=Color("f2cb91")
+	func _draw() -> void:
+		if minf(size.x,size.y)<100:return
+		var centre:=size*.5
+		var radial:=minf(size.x,size.y)*.43
+		draw_arc(centre,radial,0.0,TAU,100,Color(tint,.43),1.4,true)
+		draw_arc(centre,radial+9.0,0.0,TAU,100,Color(brass,.29),1.0,true)
+		for i in range(12):
+			var ray:=Vector2.from_angle(float(i)*TAU/12.0)
+			draw_line(centre+ray*(radial+12.0),centre+ray*(radial+(25 if i%3==0 else 18)),Color(brass,.62 if i%3==0 else .36),1.4,true)
+		for flip in [Vector2(1,1),Vector2(-1,1),Vector2(-1,-1),Vector2(1,-1)]:
+			var corner:Vector2=centre+(centre-Vector2(5,5))*flip
+			draw_polyline(PackedVector2Array([corner-Vector2(31,0)*flip,corner,corner-Vector2(0,31)*flip]),Color(tint,.72),1.6,true)
+		for fx in [-1.0,1.0]:
+			var mark:=Vector2(centre.x+fx*(radial+15),centre.y)
+			draw_colored_polygon(PackedVector2Array([mark+Vector2(0,-4),mark+Vector2(4,0),mark+Vector2(0,4),mark+Vector2(-4,0)]),brass)
+
+class RouteBadge:
+	extends Control
+	var route:String
+	var tint:Color
+	func _draw() -> void:
+		var centre:=size*.5
+		draw_circle(centre,41,Color(tint,.10))
+		draw_arc(centre,34,0.0,TAU,48,Color(tint,.4),1.4,true)
+		var geometry:PackedVector2Array
+		match route:
+			"citadel":
+				geometry=PackedVector2Array([Vector2(-20,13),Vector2(-20,-14),Vector2(-10,-14),Vector2(-10,-4),Vector2(0,-4),Vector2(0,-14),Vector2(10,-14),Vector2(10,-4),Vector2(20,-4),Vector2(20,13),Vector2(-20,13)])
+			"spires":
+				geometry=PackedVector2Array([Vector2(-22,13),Vector2(-9,-9),Vector2(-3,1),Vector2(10,-20),Vector2(24,13),Vector2(-22,13)])
+			"rift":
+				geometry=PackedVector2Array([Vector2(0,-22),Vector2(16,-4),Vector2(8,1),Vector2(14,5),Vector2(0,22),Vector2(-16,4),Vector2(-8,-1),Vector2(-14,-5),Vector2(0,-22)])
+			_:
+				for i in range(61):
+					var phase:=float(i)*TAU/60
+					geometry.append(Vector2(cos(phase)*22,sin(phase*2)*9))
+		var points:=PackedVector2Array()
+		for point in geometry:points.append(point+centre)
+		draw_polyline(points,tint,2.5,true)
+
 class TreasureStamp:
 	extends Control
 	var owned:bool=false
@@ -40,7 +86,10 @@ var buttons: Dictionary={}
 var portraits: Dictionary={}
 var title_font: Font
 var body_font: Font
-var city: Texture2D
+var frontispiece:Texture2D
+var brand_crest:Texture2D
+var dock_icons:Dictionary={}
+var editorial:Font
 var shade: GradientTexture2D
 var content: VBoxContainer
 var header: HBoxContainer
@@ -57,15 +106,20 @@ var bottom_inset: float=18
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
-	city=load("res://assets/environment/cloud-castle-v2.jpg")
+	frontispiece=load("res://assets/ui/moonforge/frontispiece.svg")
+	brand_crest=load("res://assets/ui/moonforge/sigil.svg")
+	editorial=load("res://assets/fonts/cinzel.ttf")
+	for id in ["home","team","routes","records"]:
+		dock_icons[id]=load("res://assets/ui/moonforge/%s.svg"%id)
 	var g:=Gradient.new()
-	g.colors=PackedColorArray([Color(.18,.14,.37,.02),Color(.20,.13,.37,.92)])
+	g.offsets=PackedFloat32Array([0.0,.21,.53,.76,1.0])
+	g.colors=PackedColorArray([Color("09121e",.95),Color("09121e",.75),Color("122138",.27),Color("081424",.82),Color("09121e",.97)])
 	shade=GradientTexture2D.new();shade.gradient=g;shade.fill_from=Vector2.ZERO;shade.fill_to=Vector2(0,1)
-	frame=VBoxContainer.new();frame.add_theme_constant_override("separation",18)
+	frame=VBoxContainer.new();frame.add_theme_constant_override("separation",14)
 	add_child(frame)
 	header=HBoxContainer.new();header.add_theme_constant_override("separation",14);frame.add_child(header)
 	scroll=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;frame.add_child(scroll)
-	content=VBoxContainer.new();content.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_theme_constant_override("separation",20);scroll.add_child(content)
+	content=VBoxContainer.new();content.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_theme_constant_override("separation",15);scroll.add_child(content)
 	actions=VBoxContainer.new();actions.add_theme_constant_override("separation",12);frame.add_child(actions)
 	dock=HBoxContainer.new();dock.add_theme_constant_override("separation",8);frame.add_child(dock)
 	_layout()
@@ -82,14 +136,15 @@ func _layout() -> void:
 			var scale_y:=size.y/window.y
 			top_inset=maxf(24,safe.position.y*scale_y+12)
 			bottom_inset=maxf(18,(window.y-safe.end.y)*scale_y+12)
-	frame.position=Vector2(30,top_inset)
-	frame.size=Vector2(maxf(100,size.x-60),maxf(100,size.y-top_inset-bottom_inset))
+	frame.position=Vector2(27,top_inset)
+	frame.size=Vector2(maxf(100,size.x-54),maxf(100,size.y-top_inset-bottom_inset))
 	queue_redraw()
 
 func show_screen(value: String, hero: String, route: String, data: Dictionary, end_data: Dictionary, can_back: bool) -> void:
 	screen=value;selected=hero;course_id=route;profile=data;result=end_data;back_visible=can_back
 	if not is_instance_valid(content): return
 	buttons.clear()
+	stage_control=null
 	for container in [header,content,actions,dock]:
 		for child in container.get_children(): child.hide();child.queue_free()
 	scroll.scroll_vertical=0
@@ -114,42 +169,69 @@ func show_screen(value: String, hero: String, route: String, data: Dictionary, e
 		"reset_confirm":_reset_confirm()
 	if screen in ["opening","home","team","routes","records","collection","achievements"]: _build_dock()
 	dock.visible=screen in ["opening","home","team","routes","records","collection","achievements"]
+	set_process(screen in ["opening","home"] and not profile.get("settings",{}).get("reduced_motion",false))
 	_animate_page()
 	queue_redraw()
 
 func _style(primary: bool=false, selected_card: bool=false) -> StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
-	s.bg_color=GOLD if primary else Color("534080",.95)
-	s.border_color=ACCENTS[selected] if selected_card else Color("d7bbf2",.9)
-	s.set_border_width_all(4 if selected_card else 2)
-	s.shadow_color=Color("302459",.55);s.shadow_size=3;s.shadow_offset=Vector2(0,7)
-	s.set_corner_radius_all(28)
-	s.content_margin_left=20;s.content_margin_right=20;s.content_margin_top=14;s.content_margin_bottom=14
+	s.bg_color=GOLD if primary else Color("122236",.97) if selected_card else Color("101d2d",.95)
+	s.border_color=Color("fff0c6") if primary else ACCENTS[selected] if selected_card else LINE
+	s.set_border_width_all(2)
+	s.border_width_left=4 if selected_card and not primary else 2
+	s.shadow_color=Color("060a12",.56);s.shadow_size=4;s.shadow_offset=Vector2(0,5)
+	s.set_corner_radius_all(14)
+	s.corner_detail=10
+	s.content_margin_left=14;s.content_margin_right=14;s.content_margin_top=11;s.content_margin_bottom=11
 	return s
+
+func _emblem(texture:Texture2D, dimensions:Vector2) -> TextureRect:
+	var art:=TextureRect.new()
+	art.texture=texture;art.custom_minimum_size=dimensions
+	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return art
+
+func _stage(height:float) -> void:
+	var stage:=StageFrame.new()
+	stage.tint=ACCENTS[selected];stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stage.custom_minimum_size.y=height
+	content.add_child(stage)
+	stage_control=stage
+
+func _section(parent:Node, value:String) -> void:
+	var line:=HBoxContainer.new();line.add_theme_constant_override("separation",12);parent.add_child(line)
+	var lab:=_text(line,value,18,GOLD);lab.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	lab.autowrap_mode=TextServer.AUTOWRAP_OFF
+	var rule:=ColorRect.new();rule.color=Color(GOLD,.32);rule.custom_minimum_size.y=1
+	rule.size_flags_vertical=Control.SIZE_SHRINK_CENTER;rule.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	rule.mouse_filter=Control.MOUSE_FILTER_IGNORE;line.add_child(rule)
 
 func _text(parent: Node, value: String, point_size: int=26, color: Color=WHITE, display: bool=false) -> Label:
 	var label:=Label.new();label.text=value
 	label.add_theme_font_override("font",title_font if display else body_font)
 	label.add_theme_font_size_override("font_size",point_size);label.add_theme_color_override("font_color",color)
 	if display:
-		label.add_theme_color_override("font_outline_color",INK);label.add_theme_constant_override("outline_size",7)
-		label.add_theme_color_override("font_shadow_color",Color("302459",.6));label.add_theme_constant_override("shadow_offset_y",4)
+		label.add_theme_color_override("font_outline_color",INK);label.add_theme_constant_override("outline_size",5)
+		label.add_theme_color_override("font_shadow_color",Color("05101c",.8));label.add_theme_constant_override("shadow_offset_y",4)
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(label)
 	return label
 
 func _button(parent: Node, id: String, text: String, action: String, value: String="", primary: bool=false, height: float=96) -> Button:
-	var b:=Button.new();b.text=text;b.custom_minimum_size=Vector2(0,maxf(96,height));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	b.add_theme_font_override("font",title_font if primary else body_font);b.add_theme_font_size_override("font_size",36 if primary else 23)
-	b.add_theme_color_override("font_color",INK if primary else WHITE)
+	var b:=Button.new()
+	b.text=text;b.accessibility_name=text
+	b.custom_minimum_size=Vector2(0,maxf(92,height));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	b.add_theme_font_override("font",body_font);b.add_theme_font_size_override("font_size",27 if primary else 22)
+	for slot in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+		b.add_theme_color_override(slot,INK if primary else WHITE)
 	b.add_theme_stylebox_override("normal",_style(primary))
-	var pressed:=_style(primary,true);pressed.bg_color=Color("d0fbff") if primary else Color("7956a4")
+	var pressed:=_style(primary,true);pressed.bg_color=Color("ffe6b6") if primary else Color("22384a")
 	b.add_theme_stylebox_override("pressed",pressed);b.add_theme_stylebox_override("hover",pressed)
-	var focused:=_style(primary,true);b.add_theme_stylebox_override("focus",focused)
-	b.button_down.connect(func():
-		if not profile.get("settings",{}).get("reduced_motion",false):
-			b.pivot_offset=b.size*.5;b.create_tween().tween_property(b,"scale",Vector2.ONE*.97,.05))
-	b.button_up.connect(func():b.create_tween().tween_property(b,"scale",Vector2.ONE,.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+	var focused:=_style(false,true)
+	focused.draw_center=false;focused.set_border_width_all(3);focused.shadow_size=0
+	b.add_theme_stylebox_override("focus",focused)
 	b.pressed.connect(func():intent.emit(action,value))
 	parent.add_child(b);buttons[id]=b
 	return b
@@ -160,23 +242,34 @@ func _panel(parent: Node, active: bool=false) -> VBoxContainer:
 	return box
 
 func _heading(kicker: String, title: String, detail: String="") -> void:
-	_text(content,kicker,20,ACCENTS[selected])
-	_text(content,title,44,WHITE,true)
-	if not detail.is_empty(): _text(content,detail,25,MUTED)
+	var chapter:=_panel(content)
+	_section(chapter,kicker)
+	var heading:=_text(chapter,title,43,WHITE)
+	heading.add_theme_font_override("font",editorial)
+	if not detail.is_empty(): _text(chapter,detail,24,MUTED)
 
 func _build_header() -> void:
 	if back_visible:
-		var back:=_button(header,"back","‹ BACK","back","",false,66);back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;back.custom_minimum_size.x=126
+		var back:=_button(header,"back","‹  BACK","back","",false,92);back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;back.custom_minimum_size.x=122
+	var insignia:=_emblem(brand_crest,Vector2(53,53));insignia.size_flags_vertical=Control.SIZE_SHRINK_CENTER;header.add_child(insignia)
 	var landing:bool=screen in ["opening","home"]
-	var title:=_text(header,"L A M O N T   L A B S" if landing else "MYSTIC RUN",18 if landing else 32,GOLD if landing else WHITE,not landing);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	var title:=_text(header,"LAMONT LABS" if landing else "MYSTIC RUN",18 if landing else 22,GOLD)
+	title.add_theme_font_override("font",editorial)
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	if screen in ["opening","home","team","routes","records"]:
-		var settings:=_button(header,"settings","SETTINGS","navigate","settings",false,96);settings.size_flags_horizontal=Control.SIZE_SHRINK_END;settings.custom_minimum_size.x=152
+		var settings:=_button(header,"settings","SETTINGS","navigate","settings",false,92);settings.size_flags_horizontal=Control.SIZE_SHRINK_END;settings.custom_minimum_size.x=142
 
 func _build_dock() -> void:
-	for item in [["home","PLAY"],["team","RUNNERS"],["routes","COURSES"],["records","JOURNAL"]]:
-		var b:=_button(dock,"nav_"+item[0],"MODES" if item[0]=="routes" else item[1],"tab",item[0],false,96)
-		b.add_theme_font_size_override("font_size",20)
-		if screen==item[0] or screen=="opening" and item[0]=="home" or screen in ["collection","achievements"] and item[0]=="records": b.add_theme_stylebox_override("normal",_style(false,true));b.add_theme_color_override("font_color",ACCENTS[selected])
+	for item in [["home","PLAY"],["team","RUNNERS"],["routes","MODES"],["records","JOURNAL"]]:
+		var b:=_button(dock,"nav_"+item[0],item[1],"tab",item[0],false,96)
+		b.add_theme_font_size_override("font_size",17)
+		b.icon=dock_icons[item[0]]
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		b.add_theme_constant_override("icon_max_width",27)
+		b.add_theme_constant_override("h_separation",3)
+		if screen==item[0] or screen=="opening" and item[0]=="home" or screen in ["collection","achievements"] and item[0]=="records":
+			b.add_theme_stylebox_override("normal",_style(false,true));b.add_theme_color_override("font_color",ACCENTS[selected])
 
 func _hero_image(parent: Node, hero: String, height: float) -> void:
 	var image:=TextureRect.new();image.texture=portraits[hero];image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -186,54 +279,60 @@ func _opening() -> void:
 	_home()
 
 func _home() -> void:
-	var title:=_text(content,"MYSTIC RUN",92,GOLD,true)
+	var title:=_text(content,"MYSTIC RUN",76,WHITE)
+	title.add_theme_font_override("font",editorial)
+	title.add_theme_color_override("font_outline_color",INK)
+	title.add_theme_constant_override("outline_size",7)
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var line:=_text(content,"BIG MAGIC. LITTLE TROUBLE.",17,GOLD)
+	var line:=_text(content,"THE MOONFORGE EXPEDITIONS",17,GOLD)
 	line.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var stage:=Control.new();stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	stage.custom_minimum_size.y=clampf(size.y-930,250,630);content.add_child(stage)
-	stage_control=stage
+	_stage(clampf(size.y-925,275,640))
 	var hero:=_panel(content,true)
-	var row:=HBoxContainer.new();hero.add_child(row)
+	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",12);hero.add_child(row)
 	var identity:=VBoxContainer.new();identity.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(identity)
-	_text(identity,"THE "+selected.to_upper(),32,WHITE,true)
-	_text(identity,"SPECIAL · "+HEROES[selected].power,18,ACCENTS[selected])
-	var change:=_button(row,"view_team","CHANGE","navigate","team",false,96)
-	change.size_flags_horizontal=Control.SIZE_SHRINK_END;change.custom_minimum_size.x=150
-	_text(hero,Progress.next_goal(_progress(),selected),18,GOLD)
+	_text(identity,HEROES[selected].role,16,GOLD)
+	_text(identity,"THE "+selected.to_upper(),28,WHITE,true)
+	_text(identity,HEROES[selected].power,18,ACCENTS[selected])
+	var change:=_button(row,"view_team","CHANGE","navigate","team",false,92)
+	change.size_flags_horizontal=Control.SIZE_SHRINK_END;change.custom_minimum_size.x=124
+	_text(hero,Progress.next_goal(_progress(),selected),18,MUTED)
 	var course:=Courses.get_course(course_id)
-	_button(content,"choose_course",course.title+"   ›","navigate","routes",false,96)
-	_button(actions,"play","LET’S RUN!","start","",true,104)
+	_button(content,"choose_course","ROUTE   /   "+course.title+"  ›","navigate","routes",false,92)
+	_button(actions,"play","ENTER THE RUN  ›","start","",true,99)
 	var control_mode:=str(profile.get("settings",{}).get("control_mode","lane_swipe"))
-	var note:=_text(actions,"SWIPE TO MOVE  ·  TAP TO ATTACK" if control_mode=="lane_swipe" else control_mode.to_upper()+" TO STEER  ·  SWIPE LEFT / RIGHT TO STRIKE",17,MUTED)
-	note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var hint:=_text(actions,"SWIPE TO MOVE  /  TAP TO ATTACK" if control_mode=="lane_swipe" else control_mode.to_upper()+" TO STEER  /  SWIPE TO ATTACK",16,MUTED)
+	hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 
 func _team() -> void:
-	_heading("YOUR ADVENTURE CREW","WHO’S COMING?","Every runner can finish ordinary routes. Earn mastery to discover their secret places.")
+	_heading("THE RUNNER ROSTER","CHOOSE A RUNNER","Each runner has a distinct special and secret traversal ability.")
 	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",10);content.add_child(row)
 	for kind in ["knight","gargoyle","witch"]:
 		var b:=_button(row,kind,kind.to_upper(),"character",kind,false,96);b.add_theme_font_override("font",title_font);b.add_theme_font_size_override("font_size",30)
 		if kind==selected:b.add_theme_stylebox_override("normal",_style(false,true))
-	var stage:=Control.new();stage.custom_minimum_size.y=clampf(size.y-1200,200,420);stage.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(stage);stage_control=stage
+	_stage(clampf(size.y-1130,215,420))
 	var hero:=_panel(content,true);var progress:Dictionary=_progress()
 	_text(hero,selected.to_upper()+" · "+HEROES[selected].power,37,WHITE,true)
-	_text(hero,HEROES[selected].detail,22,MUTED)
+	_text(hero,HEROES[selected].detail,24,MUTED)
 	_text(hero,("TRAVERSAL UNLOCKED · " if Progress.ability_unlocked(progress,selected) else "EARN 60 MASTERY XP · ")+Secrets.ABILITIES[selected],22,ACCENTS[selected])
 	_text(hero,Secrets.ABILITY_DETAILS[selected],21,MUTED);_meter(hero,int(progress.mastery[selected]),60)
 	_text(hero,"%d MASTERY XP · %s"%[int(progress.mastery[selected]),HEROES[selected].cooldown],18,GOLD)
-	_button(actions,"team_done","LET’S GO, "+selected.to_upper()+"!","home","",true,100)
+	_button(actions,"team_done","RUN AS "+selected.to_upper()+"  ›","home","",true,100)
 
 func _routes() -> void:
-	_heading("CHOOSE YOUR EXPEDITION","ROUTES THROUGH THE CITY","A finish line or an endless run. Your starting character is "+selected.to_upper()+".")
+	_heading("THE MOONFORGE ATLAS","CHOOSE A ROUTE","Pick a finite expedition or chase a record in Endless.")
 	_button(content,"late_lab","LATE RUN LAB  ›","lab_setup","",false,96)
 	for id in Courses.ORDER:
 		var course:=Courses.get_course(id)
-		var b:=_button(content,"route_"+id,"","course",id,false,150)
+		var b:=_button(content,"route_"+id,"","course",id,false,157)
+		b.accessibility_name=course.title
 		if id==course_id:b.add_theme_stylebox_override("normal",_style(false,true))
 		var margin:=MarginContainer.new();margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);margin.add_theme_constant_override("margin_left",22);margin.add_theme_constant_override("margin_right",22);margin.add_theme_constant_override("margin_top",12);margin.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(margin)
-		var box:=VBoxContainer.new();box.mouse_filter=Control.MOUSE_FILTER_IGNORE;box.add_theme_constant_override("separation",8);margin.add_child(box)
-		_text(box,course.difficulty+"  /  "+("NO FINISH LINE" if course.length==0 else str(int(course.length))+" METRES"),20,ACCENTS[selected])
-		_text(box,course.title,36,WHITE,true)
+		var layout:=HBoxContainer.new();layout.mouse_filter=Control.MOUSE_FILTER_IGNORE;layout.add_theme_constant_override("separation",15);margin.add_child(layout)
+		var box:=VBoxContainer.new();box.mouse_filter=Control.MOUSE_FILTER_IGNORE;box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;box.add_theme_constant_override("separation",6);layout.add_child(box)
+		var route_tint:Color=Color("f2cb91") if id=="endless" else ACCENTS[course.theme]
+		var emblem:=RouteBadge.new();emblem.route=id;emblem.tint=route_tint;emblem.mouse_filter=Control.MOUSE_FILTER_IGNORE;emblem.custom_minimum_size=Vector2(86,86);emblem.size_flags_vertical=Control.SIZE_SHRINK_CENTER;layout.add_child(emblem)
+		_text(box,course.difficulty+"  /  "+("NO FINISH LINE" if course.length==0 else str(int(course.length))+" METRES"),19,route_tint)
+		var nameplate:=_text(box,course.title,29,WHITE);nameplate.add_theme_font_override("font",editorial)
 		_text(box,course.subtitle,23,MUTED)
 	var chosen:=Courses.get_course(course_id)
 	_text(content,chosen.description,25,MUTED)
@@ -284,7 +383,7 @@ func _late_lab_results() -> void:
 
 func _records() -> void:
 	var progress:Dictionary=_progress()
-	_heading("ONE MORE ADVENTURE?","YOUR ADVENTURE BOOK","Collect treasures, earn badges and unlock secret routes. Saved on this phone.")
+	_heading("THE EXPEDITION LEDGER","YOUR JOURNAL","Collect treasures, earn badges and unlock secret routes. Saved on this phone.")
 	var links:=HBoxContainer.new();links.add_theme_constant_override("separation",12);content.add_child(links)
 	_button(links,"collection","TREASURES %d / 9"%progress.artifacts.size(),"navigate","collection")
 	_button(links,"achievements","BADGES %d / %d"%[progress.badges.size(),Progress.BADGES.size()],"navigate","achievements")
@@ -308,9 +407,9 @@ func _records() -> void:
 	else:_text(content,"Your first expedition will start your journal.",26,MUTED)
 
 func _settings() -> void:
-	_heading("MAKE IT YOURS","SETTINGS")
+	_heading("TUNE THE EXPERIENCE","SETTINGS")
 	var controls:Dictionary=profile.get("settings",{})
-	_text(content,"MOVEMENT",19,GOLD)
+	_section(content,"MOVEMENT")
 	var steering:=str(controls.get("control_mode","lane_swipe"))
 	_button(content,"control_mode","STEERING  /  "+("SWIPE" if steering=="lane_swipe" else steering.to_upper()),"control_mode")
 	_button(content,"tilt_sensitivity","TILT SENSITIVITY  /  "+str(controls.get("tilt_sensitivity","normal")).to_upper(),"tilt_sensitivity")
@@ -318,6 +417,7 @@ func _settings() -> void:
 	if profile.get("in_run",false):_button(content,"recenter","RECENTER TILT & CONTINUE","recenter")
 	_text(content,"SWIPE is the default: swipe to move and tap to attack. Thumb and Tilt are optional; in those modes a sideways swipe attacks.",23,MUTED)
 	var settings: Dictionary=profile.get("settings",{})
+	_section(content,"SOUND & DISPLAY")
 	for item in [["music","MUSIC"],["sound","SOUND EFFECTS"],["vibration","HAPTIC FEEDBACK"],["quality","GRAPHICS"],["reduced_motion","REDUCED MOTION"]]:
 		var value: bool=settings.get(item[0],true)
 		_button(content,item[0],item[1]+"   /   "+(("HIGH" if value else "BATTERY") if item[0]=="quality" else ("ON" if value else "OFF")),"setting",item[0])
@@ -343,7 +443,7 @@ func _credits() -> void:
 		_text(content,FileAccess.get_file_as_string("res://assets/licenses/"+path),18,MUTED)
 
 func _pause() -> void:
-	_heading("TAKE A BREATH","RUN PAUSED")
+	_heading("EXPEDITION ON HOLD","RUN PAUSED")
 	var is_lab:bool=result.get("lab",false)
 	var box:=_panel(content,true);_text(box,"LATE RUN LAB" if is_lab else Courses.get_course(course_id).title,36,WHITE,true)
 	_text(box,"%d METRES  ·  THE %s"%[int(result.get("distance",0)),selected.to_upper()],25,MUTED)
@@ -356,7 +456,7 @@ func _pause() -> void:
 
 func _results() -> void:
 	var outcome: String=result.get("outcome","finished")
-	_heading("PRACTICE COMPLETE" if outcome=="practice" else "EXPEDITION COMPLETE" if outcome=="clear" else "TIME FOR ANOTHER?","WELL RUN" if outcome in ["clear","practice"] else "THAT WAS AN ADVENTURE!")
+	_heading("EXPEDITION REPORT","PRACTICE COMPLETE" if outcome=="practice" else "EXPEDITION COMPLETE" if outcome=="clear" else "RUN COMPLETE")
 	_text(content,str(result.get("detail","")),26,MUTED)
 	var box:=_panel(content,true)
 	_text(box,"%d METRES"%int(result.get("distance",0)),66,WHITE,true)
@@ -415,25 +515,23 @@ func _animate_page() -> void:
 	frame.modulate.a=.2;page_tween=create_tween();page_tween.tween_property(frame,"modulate:a",1.0,.18).set_ease(Tween.EASE_OUT)
 
 func _draw() -> void:
-	if city==null:return
+	if frontispiece==null:return
 	if screen in ["opening","home","team"]:
-		# The actual playable hero and 3D district remain visible behind the menu.
+		# Leave the active 3D hero visible; the ornamental viewport lives on its own transparent control.
 		draw_texture_rect(shade,Rect2(Vector2.ZERO,size),false)
-		draw_rect(Rect2(0,0,size.x,200),Color("3d3970",.04))
 	elif screen=="pause" or screen in ["settings","howto","credits"] and profile.get("in_run",false):
-		draw_rect(Rect2(Vector2.ZERO,size),Color("32214f",.80))
+		draw_rect(Rect2(Vector2.ZERO,size),Color("09121e",.92))
+		draw_texture_rect(frontispiece,Rect2(Vector2.ZERO,size),false,Color(1,1,1,.26))
 	else:
-		var source:=Vector2(city.get_width(),city.get_height())
-		var scale_value:=maxf(size.x/source.x,size.y/source.y)
-		var region_size:=size/scale_value
-		draw_texture_rect_region(city,Rect2(Vector2.ZERO,size),Rect2((source-region_size)*.5,region_size))
-		draw_texture_rect(shade,Rect2(Vector2.ZERO,size),false)
-		draw_rect(Rect2(Vector2.ZERO,size),Color("3e2c64",.08 if screen=="opening" else .30))
-	if screen in ["opening","home"]:
-			for i in range(24):
-				var at:=Vector2(fposmod(i*137.7+sin(visual_clock*.2+i)*24,size.x),fposmod(i*79.3-visual_clock*(4+i%4),size.y))
-				draw_circle(at,1.0 if i%3 else 2.0,Color(GOLD,.20+sin(visual_clock+i)*.10))
-	draw_line(Vector2(30,size.y-bottom_inset-110),Vector2(size.x-30,size.y-bottom_inset-110),Color(ACCENTS[selected],.25),1,true)
+		draw_texture_rect(frontispiece,Rect2(Vector2.ZERO,size),false)
+	var active_colour:Color=ACCENTS[selected]
+	if screen in ["opening","home"] and not profile.get("settings",{}).get("reduced_motion",false):
+		for i in range(17):
+			var at:=Vector2(fposmod(i*137.7+sin(visual_clock*.19+i)*24,maxf(1.0,size.x)),fposmod(i*79.3-visual_clock*(4+i%4),maxf(1.0,size.y)))
+			draw_circle(at,1.2 if i%5 else 2.0,Color(GOLD,.25+sin(visual_clock+i)*.09))
+	var y:=top_inset+4.0
+	draw_line(Vector2(8,y),Vector2(8,size.y-bottom_inset-8),Color(active_colour,.15),1,true)
+	draw_line(Vector2(size.x-8,y),Vector2(size.x-8,size.y-bottom_inset-8),Color(GOLD,.16),1,true)
 
 func _process(delta:float) -> void:
 	if visible:visual_clock+=delta;queue_redraw()

@@ -6,7 +6,9 @@
     "assets/environment/kaykit",
     "assets/environment/premium-2d",
     "assets/characters/action-atlases",
-    "assets/environment/living-world"
+    "assets/environment/living-world",
+    "assets/environment/moonforge",
+    "assets/ui/moonforge"
   ],
   "assets": [
     {
@@ -1066,6 +1068,80 @@
           "path": "assets/environment/living-world/wilds_vista.jpg",
           "sha256": "e68058a57c3e28bdb639b63cbbf1338d07b9d85507cd168cc330e6c99a2e7bbf",
           "bytes": 356311
+        }
+      ]
+    },
+    {
+      "id": "mysticrun-moonforge-vector-art",
+      "publisher": "Lamont Labs",
+      "license": "LicenseRef-LamontLabs-Original",
+      "cost_usd": 0,
+      "commercial_use": true,
+      "modification": true,
+      "game_distribution": true,
+      "attribution_required": false,
+      "edition": "Original source vectors",
+      "sources": [
+        "docs/MOONFORGE_OVERHAUL.md"
+      ],
+      "modifications": [
+        "New authored launcher sigil, illustrated UI frame and section icons, and three authored biome panoramas."
+      ],
+      "license_evidence": {
+        "path": "assets/licenses/lamont-labs-original.txt",
+        "sha256": "58459d395ec52d786935be1f9af3dfa7aa9b09d8533b5cbbd5e743560e1b3d17",
+        "bytes": 591
+      },
+      "files": [
+        {
+          "path": "assets/icon.svg",
+          "sha256": "633ed0330925f3b521afd3adb2ef8bf98c88b6c311890e98b31f6284a3badfb6",
+          "bytes": 949
+        },
+        {
+          "path": "assets/environment/moonforge/castle_vigil.svg",
+          "sha256": "7d4c9df1bcab19d004aae9993d848909138a67e4dcb2915149381bafae0c0279",
+          "bytes": 42600
+        },
+        {
+          "path": "assets/environment/moonforge/ember_vigil.svg",
+          "sha256": "ad1d367a14c938eafdaa876b0241fc8957213d31497ca093fe6e2092dfaaab8f",
+          "bytes": 22918
+        },
+        {
+          "path": "assets/environment/moonforge/wilds_vigil.svg",
+          "sha256": "5fda84acd90c2b81af490a4ba0ec6c0bec9b66bc160cac084f4b916dcdf72128",
+          "bytes": 91098
+        },
+        {
+          "path": "assets/ui/moonforge/frontispiece.svg",
+          "sha256": "b27e14a84c3c285f6b1739ce3f709646de4fcf9064d9c81e8a4d9c778037fdf7",
+          "bytes": 2171
+        },
+        {
+          "path": "assets/ui/moonforge/home.svg",
+          "sha256": "5320612ec52806a65fd8335c18fa2069aae1a341ce2a75074be41113714f4093",
+          "bytes": 247
+        },
+        {
+          "path": "assets/ui/moonforge/records.svg",
+          "sha256": "66ffcb00c1c3a9737310279e4267a30bdfb0bca82bffc5ded9b326b8ff707291",
+          "bytes": 318
+        },
+        {
+          "path": "assets/ui/moonforge/routes.svg",
+          "sha256": "c68906099de83504de936c8eb9b2a00e326f5f6adb40f310e3207ec5e681886e",
+          "bytes": 265
+        },
+        {
+          "path": "assets/ui/moonforge/sigil.svg",
+          "sha256": "1344ecc5d36f998e648d4b8b66ab33fa9d96403004a0ee1be5fc924d0bd5e249",
+          "bytes": 761
+        },
+        {
+          "path": "assets/ui/moonforge/team.svg",
+          "sha256": "7f4f5bc7c0225ceeb8c2e67d98867cb6d5b509443bef3d94928e3b38da84875b",
+          "bytes": 268
         }
       ]
     }

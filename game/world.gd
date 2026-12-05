@@ -5,25 +5,28 @@ const WIDTH := 2.6
 const CHUNK := 24.0
 const PIECE_ORDER := [0,0,1,1,2,2,3,1,4,4,3,1]
 const PIECE_NAMES := ["CATHEDRAL ARCADE","OPEN CROWN BRIDGE","RIBBED VAULT","RELIQUARY COURT","BROKEN WORKS"]
-const PAINT = preload("res://assets/shaders/comic_world.gdshader")
+const PAINT = preload("res://assets/shaders/moonforge_world.gdshader")
 const CourseProfile=preload("res://core/course_profile.gd")
 const AssetDistricts=preload("res://game/asset_districts.gd")
 const Biomes=preload("res://core/biome_progression.gd")
 const LivingScenery=preload("res://game/living_scenery.gd")
 const RideAtmosphere=preload("res://game/ride_atmosphere.gd")
 const VISTAS=[
-preload("res://assets/environment/living-world/castle_vista.jpg"),
-preload("res://assets/environment/living-world/wilds_vista.jpg"),
-preload("res://assets/environment/living-world/ember_vista.jpg")]
+preload("res://assets/environment/moonforge/castle_vigil.svg"),
+preload("res://assets/environment/moonforge/wilds_vigil.svg"),
+preload("res://assets/environment/moonforge/ember_vigil.svg")]
 const STONES=[
 preload("res://assets/environment/living-world/castle_stone.jpg"),
 preload("res://assets/environment/living-world/wilds_stone.jpg"),
 preload("res://assets/environment/living-world/ember_stone.jpg")]
-const PREMIUM_BACKDROPS := {
-	"knight": preload("res://assets/environment/premium-2d/knight_backdrop.jpg"),
-	"gargoyle": preload("res://assets/environment/premium-2d/gargoyle_backdrop.jpg"),
-	"witch": preload("res://assets/environment/premium-2d/witch_backdrop.jpg"),
-}
+const PREMIUM_BACKDROPS := {"knight":VISTAS[0],"gargoyle":VISTAS[1],"witch":VISTAS[2]}
+const BASE_STRUCTURE := {"stone":"78849c","dark":"293c56","roof":"3c5870","metal":"849cb0"}
+const STRUCTURE_BY_BIOME := [
+	{"stone":"8097af","dark":"24364d","roof":"3e5d7c","metal":"8caabc"},
+	{"stone":"6d958a","dark":"2a4947","roof":"477269","metal":"82aba3"},
+	{"stone":"958090","dark":"493b52","roof":"805568","metal":"b18891"},
+]
+
 
 var themes: Dictionary = {}
 var chunks: Array[MeshInstance3D] = []
@@ -67,11 +70,13 @@ func _paint(hex: String, metal: float=0.0, glow: float=0.0) -> ShaderMaterial:
 
 func configure() -> void:
 	materials = {
-		"cloud":_paint("fff9f2"),"stone":_paint("b4a0dc"),"pale":_paint("f7dfb8"),"dark":_paint("6466b2"),
-		"metal":_paint("65b9d2",.35),"gold":_paint("ffce63",.24),
+		"cloud":_paint("b1c9dc"),"stone":_paint(BASE_STRUCTURE.stone),"pale":_paint("bfc9d8"),"dark":_paint(BASE_STRUCTURE.dark),
+		"metal":_paint(BASE_STRUCTURE.metal,.35),"gold":_paint("d4a768",.24,.12),
 		"amber":_paint("ffcc4e",.10,.55),"teal":_paint("4ee3cc",.10,.70),
 		"violet":_paint("c17aff",.10,.70),"red":_paint("ff6c7f",.10,.65),
-		"roof":_paint("ff7e8b"),"grass":_paint("67d39a"),"leaves":_paint("99e79a"),"pink":_paint("ffadd6"),"void":_paint("599ac8"),"road":_paint("d9b58b"),"road_alt":_paint("d3ae83"),"lava_seam":_paint("48252b"),
+		"roof":_paint(BASE_STRUCTURE.roof),"grass":_paint("537b6c"),"leaves":_paint("6a9c86"),"pink":_paint("b48da8"),"void":_paint("29485b"),"road":_paint("8191a8"),"road_alt":_paint("76869e"),"lava_seam":_paint("48252b"),
+		"hazard_body":_paint("292f48",.14),"hazard_strike":_paint("ff8e64",.08,1.25),
+		"hazard_air":_paint("9cfaff",.10,1.30),"hazard_fracture":_paint("ffbe75",.08,1.08),
 	}
 	materials.lava_seam.set_shader_parameter("lava_seam",true)
 	materials.road.set_shader_parameter("pavement",true)
@@ -156,8 +161,10 @@ func _chunk_mesh(kind: String, variant:int=0) -> MeshInstance3D:
 		var z: float=-1.5-row*3.0
 		for column in range(3):
 			b.armor(Vector3((column-1)*3.0,.006,z),Vector3(2.97,.07,2.97),materials.road if (row+column)%2==0 else materials.road_alt,.995)
-		# Tiny central inlays show speed without covering the obstacle lanes.
-		b.box(Vector3(0,.049,z),Vector3(.04,.009,.42),materials.gold)
+		# Edge-lit dual deck joints are part of the architecture, not collectibles.
+		if row%4==0:
+			for side in [-1.0,1.0]:
+				b.box(Vector3(side*3.95,.048,z),Vector3(.42,.013,.06),materials.metal)
 	for side in [-1.0,1.0]:
 		for z in [-1.0,-7.0,-13.0,-19.0]:
 			b.armor(Vector3(side*4.9,-1.4,z),Vector3(.7,2.7,1.2),materials.stone,.8)
@@ -212,8 +219,10 @@ func _chunk_mesh(kind: String, variant:int=0) -> MeshInstance3D:
 				b.cylinder(Vector3(side*(5.5+crystal*.4),1+crystal*.3,-6-crystal*3),.22,2+crystal*.4,materials.red,0,Vector3(0,0,side*.25),5)
 			b.box(Vector3(side*7.55,-2.35,-12),Vector3(2.5,.08,24),materials.lava_seam)
 	if kind=="knight" and variant==0:
-		_arch(b,-12,5.9,6.8,materials.pale,.22)
-		_arch(b,-11.7,5.9,6.7,materials.gold,.055)
+		_arch(b,-12,6.1,6.8,materials.dark,.26)
+		_arch(b,-11.78,6.1,6.67,materials.metal,.09)
+		b.ring(Vector3(0,8.83,-11.61),.51,.042,materials.gold,Vector3(PI/2,0,0))
+		b.ring(Vector3(0,8.83,-11.58),.30,.025,accent,Vector3(PI/2,0,0))
 	if kind=="witch":
 		b.ring(Vector3(0,.053,-12),1.7,.016,accent)
 		b.ring(Vector3(0,.054,-12),2.0,.012,materials.gold)
@@ -246,8 +255,8 @@ func _decorate_piece(b:RefCounted,variant:int,accent:Material,kind:String) -> vo
 				b.box(Vector3(side*6.5,-1.5,-12),Vector3(.7,1.0,24),materials.dark)
 		2: # Ribbed nave: three vaults create a legible interior rhythm.
 			for z in [-3.0,-12.0,-21.0]:
-				_arch(b,z,7.4,6.0,materials.pale,.20)
-				_arch(b,z+.25,7.4,5.8,materials.gold,.045)
+				_arch(b,z,7.4,6.0,materials.dark,.20)
+				_arch(b,z+.25,7.4,5.8,materials.metal,.045)
 				for side in [-1.0,1.0]:
 					b.armor(Vector3(side*7.4,1.6,z),Vector3(.7,3.2,.9),materials.stone,.8)
 			b.box(Vector3(0,9.25,-12),Vector3(.32,.22,24),materials.gold)
@@ -319,7 +328,7 @@ func update(distance: float, delta: float) -> void:
 		bird.position=Vector3(sin(t*.12+i*1.7)*24,18+(i%3)*3+sin(t*1.2+i)*.3,-55-i*17)
 		bird.rotation.z=sin(t*5.0+i)*.15
 	districts.update_scenery(distance,delta,flat_course,reduced_motion,not secret_theme.is_empty())
-	living.advance(distance,elapsed,flat_course,reduced_motion,biome_progression and secret_theme.is_empty())
+	living.advance(distance,elapsed,flat_course,reduced_motion,biome_progression and secret_theme.is_empty(),high_detail)
 	ride.advance(distance,elapsed,reduced_motion,high_detail,biome_progression and secret_theme.is_empty() and not flat_course,biome_state)
 	districts.visible=not biome_progression
 	if is_instance_valid(machine):
@@ -364,8 +373,8 @@ func _update_biomes(distance:float) -> void:
 		if is_instance_valid(dust_material):
 			dust_material.set_shader_parameter("paint",Color("ffcc4e"))
 		if living_was_active:
-			for key in {"stone":"b4a0dc","dark":"6466b2","roof":"ff7e8b","metal":"65b9d2"}:
-				materials[key].set_shader_parameter("paint",Color({"stone":"b4a0dc","dark":"6466b2","roof":"ff7e8b","metal":"65b9d2"}[key]))
+			for key in BASE_STRUCTURE:
+				materials[key].set_shader_parameter("paint",Color(BASE_STRUCTURE[key]))
 		living_was_active=false
 		return
 	living_was_active=true
@@ -373,12 +382,8 @@ func _update_biomes(distance:float) -> void:
 	vista_material.set_shader_parameter("next_vista",VISTAS[int(biome_state.next)])
 	vista_material.set_shader_parameter("blend",biome_state.blend)
 	vista_material.set_shader_parameter("drift",0.0 if reduced_motion else sin(distance/310.0)*.012)
-	var palette:Array=[
-		{"stone":"b4a5a1","dark":"655e78","roof":"b66a73","metal":"9c9fac"},
-		{"stone":"719280","dark":"3c5951","roof":"578e72","metal":"6faca0"},
-		{"stone":"777080","dark":"474150","roof":"c47753","metal":"a48a79"}]
-	for key in palette[0]:
-		var color:Color=Color(palette[int(biome_state.index)][key]).lerp(Color(palette[int(biome_state.next)][key]),float(biome_state.blend))
+	for key in BASE_STRUCTURE:
+		var color:Color=Color(STRUCTURE_BY_BIOME[int(biome_state.index)][key]).lerp(Color(STRUCTURE_BY_BIOME[int(biome_state.next)][key]),float(biome_state.blend))
 		materials[key].set_shader_parameter("paint",color)
 	if is_instance_valid(dust_material):
 		var color:=Color(MOTE_TINTS[int(biome_state.index)]).lerp(Color(MOTE_TINTS[int(biome_state.next)]),float(biome_state.blend))
@@ -399,7 +404,7 @@ func _build_horizon() -> void:
 	horizon_material.albedo_texture=PREMIUM_BACKDROPS.get(current_theme,PREMIUM_BACKDROPS["knight"])
 	horizon_material.albedo_color=Color.WHITE
 	horizon_plate.material_override=horizon_material
-	horizon_plate.position=Vector3(0,-20,-235)
+	horizon_plate.position=Vector3(0,15,-235)
 	add_child(horizon_plate)
 	machine = Node3D.new()
 	machine.position = Vector3(0, 39, -170)
@@ -468,36 +473,37 @@ func prop(kind: String,station:float=-1.0) -> Node3D:
 			b.ring(Vector3(0, 1.5, 0), 0.70, 0.06, materials["gold"], Vector3(0.25, 0, 0.1))
 			b.cylinder(Vector3(0, 1.0, 0), 0.22, 0.35, materials["red"], 0.0)
 		"barrier":
-			b.armor(Vector3(0, 0.55, 0), Vector3(2.05, 1.10, 0.65), materials["stone"],.86)
-			b.box(Vector3(0, 1.13, 0), Vector3(2.1, 0.07, 0.7), materials["red"])
-			for side in [-1.0, 1.0]:
-				b.armor(Vector3(side*.86,.55,.03),Vector3(.22,1.05,.72),materials.dark,.8)
-				for band in range(3):
-					b.box(Vector3(side*.86,.2+band*.32,.4),Vector3(.25,.06,.05),materials.gold)
-			var skin:int=int(Biomes.sample(station).index) if biome_progression and station>=0 else int(biome_state.index) if biome_progression else 0
-			if skin==1:
-				for vine in range(4):
-					b.cylinder(Vector3(-.7+vine*.45,.57,.4),.08,.9,materials.grass,1,Vector3(0,0,.4 if vine%2 else -.4),8)
-					b.sphere(Vector3(-.7+vine*.45,.8,.42),Vector3(.23,.12,.09),materials.teal,8)
-			elif skin==2:
-				for crystal in range(4):
-					b.cylinder(Vector3(-.7+crystal*.45,.56,.4),.12,.75,materials.red,0,Vector3(.2,0,.15),5)
-			else:
-				b.ring(Vector3(0,.57,.4),.3,.045,materials.gold,Vector3(PI/2,0,0))
-				_star(b,Vector3(0,.57,.44),.22,materials.amber)
-		"beam":
-			for side in [-1.0, 1.0]:
-				b.box(Vector3(side * 1.08, 1.1, 0), Vector3(0.18, 2.2, 0.4), materials["metal"])
-			b.box(Vector3(0, 1.48, 0), Vector3(2.3, 0.35, 0.55), materials["dark"])
-			b.box(Vector3(0, 1.28, 0.28), Vector3(2.0, 0.05, 0.04), materials["red"])
-			for rune in range(5):
-				b.armor(Vector3((rune-2)*.36,1.48,.3),Vector3(.10,.16,.035),materials.gold,.6)
-		"gap":
-			# The world shader opens the actual road surface. These are the rims.
+			# A squat solid chest, capped with a warm warning plate. Never use the
+			# hanging frame's open silhouette for something meant to be jumped.
+			b.armor(Vector3(0,.55,0),Vector3(2.05,1.10,.66),materials.hazard_body,.91)
+			b.box(Vector3(0,1.12,0),Vector3(2.13,.10,.68),materials.hazard_strike)
+			b.box(Vector3(0,.40,.349),Vector3(1.52,.155,.025),materials.hazard_strike)
 			for side in [-1.0,1.0]:
-				b.armor(Vector3(0,-.08,side*1.86),Vector3(2.48,.26,.22),materials.pale,.70)
-				b.box(Vector3(0,.07,side*1.87),Vector3(2.47,.05,.07),materials.red)
-				b.box(Vector3(side*1.25,-.06,0),Vector3(.09,.21,3.7),materials.dark)
+				b.armor(Vector3(side*.87,.55,.028),Vector3(.20,1.05,.72),materials.metal,.83)
+				b.box(Vector3(side*.73,.76,.36),Vector3(.25,.12,.03),materials.hazard_strike,Vector3(0,0,side*.42))
+			var skin:int=int(Biomes.sample(station).index) if biome_progression and station>=0 else int(biome_state.index) if biome_progression else 0
+			var ornament:Material=[materials.gold,materials.grass,materials.red][skin]
+			b.armor(Vector3(0,.73,.35),Vector3(.31,.30,.035),ornament,.72)
+		"beam":
+			# An uninterrupted dark opening below a cold, double-rail crossbar.
+			for side in [-1.0,1.0]:
+				b.box(Vector3(side*1.08,1.1,0),Vector3(.18,2.2,.4),materials.hazard_body)
+				b.box(Vector3(side*1.08,1.70,.21),Vector3(.15,.92,.028),materials.hazard_air)
+				b.armor(Vector3(side*1.08,.14,.05),Vector3(.32,.25,.53),materials.metal,.84)
+			b.box(Vector3(0,1.49,0),Vector3(2.3,.36,.55),materials.hazard_body)
+			for y in [1.34,1.63]:
+				b.box(Vector3(0,y,.29),Vector3(2.20,.058,.035),materials.hazard_air)
+			for rune in range(3):
+				b.armor(Vector3((rune-1)*.56,1.49,.30),Vector3(.11,.13,.03),materials.pale,.62)
+		"gap":
+			# The shader opens the real road. The thin bevels and striped rim are
+			# purely visual and preserve the exact hazard width and rim station.
+			for side in [-1.0,1.0]:
+				b.armor(Vector3(0,-.07,side*1.87),Vector3(2.49,.23,.23),materials.hazard_body,.81)
+				b.box(Vector3(0,.076,side*1.91),Vector3(2.49,.05,.075),materials.hazard_fracture)
+				b.box(Vector3(side*1.26,-.055,0),Vector3(.11,.20,3.74),materials.metal)
+				for band in range(4):
+					b.box(Vector3((band-1.5)*.55,.105,side*2.01),Vector3(.20,.042,.22),materials.hazard_fracture,Vector3(0,.39,0))
 		"shard":
 			_star(b,Vector3(0,1.02,0),.28,materials.amber)
 			b.ring(Vector3(0,1.02,0),.38,.02,materials.gold,Vector3(PI/2,0,0))

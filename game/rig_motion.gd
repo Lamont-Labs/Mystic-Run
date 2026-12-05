@@ -12,6 +12,7 @@ var upper: Array[bool] = []
 var locomotion: String = "Idle"
 var motion_clock: float = 0.0
 var locomotion_rate: float = 1.0
+var air_rate:float=1.0
 var attack_clock: float = 99.0
 var attack_clip: String = "Sword_Regular_A"
 var power_clock: float = 99.0
@@ -73,7 +74,7 @@ func advance(delta: float, moving: bool, airborne: bool, sliding: bool, kind: St
 		locomotion=next
 		motion_clock=0.0
 	# Fit the jump clip to the actual vertical arc instead of restarting it in mid-air.
-	motion_clock+=delta*(1.12*locomotion_rate if next=="Sprint" else locomotion_rate if next=="Crouch_Fwd" else float(clips.Jump.length)/.64 if next=="Jump" else 1.0)
+	motion_clock+=delta*(1.12*locomotion_rate if next=="Sprint" else locomotion_rate if next=="Crouch_Fwd" else float(clips.Jump.length)/.64*air_rate if next=="Jump" else 1.0)
 	attack_clock+=delta
 	power_clock+=delta
 	var pose := _pose(locomotion,motion_clock)
