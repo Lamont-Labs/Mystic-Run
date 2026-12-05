@@ -28,6 +28,11 @@ float noise(vec3 p){
  vec3 i=floor(p);vec3 f=fract(p);f=f*f*(3.0-2.0*f);
  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
 }
+vec3 road_sample(float biome,vec2 coord,vec2 dx,vec2 dy){
+ if(biome<.5){return textureGrad(castle_stone,coord,dx,dy).rgb;}
+ if(biome<1.5){return textureGrad(wilds_stone,coord,dx,dy).rgb;}
+ return textureGrad(ember_stone,coord,dx,dy).rgb;
+}
 void vertex(){
  logical_position=VERTEX;
  float s=max(0.0,course_distance-VERTEX.z);
@@ -58,17 +63,27 @@ void fragment(){
   float tile=hash(vec3(cell,1.0));
   color*=mix(0.96,1.04,tile)*(1.0-seam*0.18);
   if(detailed_pavement){
-   vec2 stone_uv=stone_position.xz/5.6;
-   vec3 castle=texture(castle_stone,stone_uv).rgb;
-   vec3 wilds=texture(wilds_stone,stone_uv).rgb;
-   vec3 ember=texture(ember_stone,stone_uv).rgb;
-   vec3 current=biome_index<.5?castle:(biome_index<1.5?wilds:ember);
-   vec3 next=next_biome<.5?castle:(next_biome<1.5?wilds:ember);
-   color=mix(current,next,biome_blend);
-   // Subtle carved edge inlay, never a false obstacle in the running lanes.
-   float border=smoothstep(3.7,3.8,abs(stone_position.x));
-   float rune=step(.72,fract(stone_position.z*.35));
-   color=mix(color,vec3(.68,.48,.25),border*.18*rune);
+   // Derivatives come from continuous course coordinates, not from the
+   // cell's random offset. The offset varies the stones without distant shimmer.
+   vec2 stone_uv = stone_position.xz / 6.6;
+   vec2 dx = dFdx(stone_uv);
+   vec2 dy = dFdy(stone_uv);
+   vec2 slab = floor(vec2((stone_position.x+4.5)/3.0,stone_position.z/3.0));
+   vec2 variation = vec2(hash(vec3(slab,4.0)),hash(vec3(slab,8.0)))*.61;
+   vec2 coord = stone_uv + variation;
+   vec3 current = road_sample(biome_index,coord,dx,dy);
+   vec3 next = biome_blend > .001 ? road_sample(next_biome,coord,dx,dy) : current;
+   vec3 dyed = mix(current,next,biome_blend);
+   float tone = dot(dyed,vec3(.2126,.7152,.0722));
+   color = mix(vec3(tone),dyed,.68)*mix(.87,1.05,tile);
+   color *= 1.-seam*.11;
+   // Keep generous low-contrast shoulders so pickups and hazard rims own the
+   // bright accents. Chevrons stay at the edge, outside the steerable lanes.
+   float edge = smoothstep(3.35,4.50,abs(stone_position.x));
+   color *= 1.-edge*.26;
+   float trim = 1.-smoothstep(.022,.075,abs(abs(stone_position.x)-4.06));
+   color = mix(color,mix(vec3(.72,.56,.34),dyed,.44),trim*.63);
+
   }
  }
  // Compatibility rendering has a narrow output range. Reserve the brightest

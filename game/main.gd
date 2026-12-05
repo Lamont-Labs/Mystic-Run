@@ -340,7 +340,7 @@ func _open_screen(screen: String, root: bool=false) -> void:
 
 
 func _menu_stage(delta: float) -> void:
-	world.visible=true;motor.visible=true;world.flat_course=true
+	world.visible=true;motor.visible=true;world.flat_course=true;world.biome_progression=false
 	world.set_gaps(menu_clear_rows,0);world.update(0,delta)
 	motor.position=Vector3.ZERO;motor.velocity=Vector3.ZERO
 	var active:Node3D=heroes[selected]
@@ -401,8 +401,11 @@ func _start_run() -> void:
 		hero.facing=PI;hero.body.rotation.y=PI
 		hero.motion.attack_clock=99;hero.motion.power_clock=99;hero.attack_time=0;hero.power_time=0
 		hero.animate(.2)
-	camera.position=Vector3(0,3.3,7.4);camera.h_offset=0;camera.v_offset=0
-	camera.look_at(Vector3(0,1.45,-18))
+	run_speed=Courses.speed_at(course_id,0,0)
+	camera.position=Vector3(0,3.2,5.55);camera.h_offset=0;camera.v_offset=0
+	camera.fov=_ride_fov()
+	impact_shake=0
+	camera.look_at(Vector3(0,1.45,-16))
 	countdown_left=0 if qa else 1.5
 	ui.countdown_text="READY"
 	ui.control_hint="HOLD YOUR PHONE COMFORTABLY" if profile.settings.control_mode=="tilt" else "USE THE STEERING PAD"
@@ -418,6 +421,10 @@ func _start_run() -> void:
 	_select_character(selected)
 	_spawn_ahead();world.flat_course=course_id=="training";world.update(0,0);_update_rows(0)
 	if course_id=="training" or guided_intro:_training_prompt()
+
+
+func _ride_fov() -> float:
+	return 66.0 if profile.settings.reduced_motion else 69.0+clampf(run_speed-18,0,6)*.40
 
 
 func _physics_process(delta: float) -> void:
@@ -518,7 +525,7 @@ func _physics_process(delta: float) -> void:
 	camera.position.x=clampf(camera.position.x,motor.position.x-.9,motor.position.x+.9)
 	var ahead_height:float=CourseProfile.height_at(distance+18) if course_id!="training" else 0.0
 	camera.look_at(Vector3(motor.position.x*.50,1.45+lerpf(ground_y,ahead_height,.62),-16.0))
-	var target_fov:float=64.0 if profile.settings.reduced_motion else 69.0+clampf(run_speed-18,0,6)*.65
+	var target_fov:float=_ride_fov()
 	camera.fov=lerpf(camera.fov,target_fov,1-exp(-delta*4))
 	impact_shake=maxf(0,impact_shake-delta*4)
 	camera.h_offset=0 if profile.settings.reduced_motion else sin(clock*63)*impact_shake*.022;camera.v_offset=0 if profile.settings.reduced_motion else cos(clock*77)*impact_shake*.015
@@ -1009,6 +1016,7 @@ func _apply_settings() -> void:
 	key_light.shadow_enabled = profile["settings"]["quality"]
 	world.reduced_motion=bool(profile.settings.reduced_motion)
 	world.districts.high_detail=bool(profile.settings.quality)
+	world.high_detail=bool(profile.settings.quality)
 	for actor in heroes.values():actor.reduced_motion=bool(profile.settings.reduced_motion)
 	gestures.sensitivity=str(profile.settings.sensitivity)
 	tilt.sensitivity=str(profile.settings.tilt_sensitivity);tilt.inverted=bool(profile.settings.tilt_invert)
