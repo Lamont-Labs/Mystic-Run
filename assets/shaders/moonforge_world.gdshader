@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode world_vertex_coords, diffuse_burley, specular_disabled;
+render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 uniform vec4 paint : source_color = vec4(0.1,0.15,0.25,1.0);
 uniform float glow = 0.0;
 uniform float metal = 0.0;
@@ -7,6 +7,8 @@ uniform float bend = 0.0;
 uniform float course_distance = 0.0;
 uniform bool flat_course = false;
 uniform bool pavement = false;
+uniform bool masonry = false;
+uniform bool stormhold_road = false;
 uniform bool lava_seam = false;
 uniform float lava_flow = 0.0;
 uniform sampler2D castle_stone : source_color, repeat_enable, filter_linear_mipmap;
@@ -56,6 +58,18 @@ void fragment(){
  }
  // Broad painted surfaces replace the weathered dark-fantasy texture.
  vec3 color=paint.rgb;
+ float rough=0.72;
+ float shininess=0.19;
+ if(masonry){
+  // Three-dimensionally anchored mineral variation, with the fine grain filtered by distance.
+  vec3 pos=stone_position;
+  float mineral=noise(pos*2.1)*.58+noise(pos*7.2)*.28;
+  float footprint=max(length(dFdx(pos)),length(dFdy(pos)));
+  float grain=(noise(pos*29.0)-.5)*(1.0-smoothstep(.035,.11,footprint));
+  float strata=0.5+0.5*sin(pos.y*21.0+noise(pos*4.0)*5.0);
+  color*=mix(.64,1.21,mineral+grain*.22+strata*.12);
+  rough=mix(.77,.92,mineral);
+ }
  if(pavement){
   vec2 p=vec2((stone_position.x+4.5)/1.5,stone_position.z/3.0);
   p.x+=mod(floor(p.y),2.0)*0.5;
@@ -93,6 +107,24 @@ void fragment(){
    color=mix(color,vec3(.49,.59,.65),lane_mask*broken*.23);
    float shoulder=smoothstep(3.52,4.52,abs(stone_position.x));
    color*=1.-shoulder*.31;
+   if(stormhold_road && biome_index<.5){
+    float grade_fade=1.0-biome_blend;
+    vec2 road=stone_position.xz;
+    float q=noise(vec3(road*.83,4.0));
+    float m=noise(vec3(road*4.8,1.3));
+    float rainfall=smoothstep(.48,.83,q*.72+m*.28);
+    float tile_depth=(1.0-smoothstep(.012,.06,min(edges.x,edges.y)));
+    float patch_var=(.78+.36*q)*(.87+.24*m)*(1.0-.29*tile_depth);
+    float dust_tone=.18+.38*tone;
+    vec3 exposed=vec3(.22,.255,.29)*patch_var*mix(.82,1.13,dust_tone);
+    color=mix(color,exposed,grade_fade*.91);
+    color*=mix(1.0,.78,grade_fade*rainfall);
+    rough=mix(rough,mix(.88,.33,rainfall),grade_fade);
+    shininess=mix(shininess,mix(.22,.51,rainfall),grade_fade);
+    // Edge-softened diagonal seams avoid rail-like highlights in the play lanes.
+    float seam_highlight=smoothstep(.015,.026,edges.y)*(1.0-smoothstep(.044,.068,edges.y));
+    color+=vec3(.034,.042,.051)*seam_highlight*grade_fade*(1.0-smoothstep(.025,.2,length(dFdy(road))));
+   }
    float rim=abs(abs(stone_position.x)-4.29);
    float trim=1.-smoothstep(.030,.066+fwidth(rim),rim);
    color=mix(color,vec3(.65,.47,.26),trim*.60);
@@ -117,6 +149,6 @@ void fragment(){
   EMISSION=paint.rgb*glow*0.30;
  }
  ALBEDO=color*0.70;
- ROUGHNESS=0.68;
- METALLIC=metal*0.15;SPECULAR=0.22;
+ ROUGHNESS=rough;
+ METALLIC=metal*0.34;SPECULAR=shininess;
 }

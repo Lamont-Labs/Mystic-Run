@@ -59,10 +59,13 @@ void fragment(){
  paint*=1.0+paint_detail*strength;
  // Broad directional sheen reads from the chase camera, while fine weave
  // stays deliberately restrained. Metal gets a tighter satin highlight.
- float brushed=metal>0.40 ? 1.0 : 0.0;
+ float knight_steel=float(character_kind==0 && !sentinel_palette && metal>.18 && paint.b>paint.r*1.18 && paint.b>paint.g*1.06);
+ float steel_tone=dot(paint,vec3(.2126,.7152,.0722));
+ paint=mix(paint,vec3(.58,.63,.68)*(.46+steel_tone*.81+detail.r*.085),knight_steel*.84);
+ float brushed=max(metal>0.40 ? 1.0 : 0.0,knight_steel*.9);
  float sheen=hair*(0.035+0.025*cos(UV.x*6.2831853))+enamel*0.018;
  ALBEDO=paint*paint_gain;
- METALLIC=clamp(metal*mix(0.7,1.05,strength),0.0,0.65);
+ METALLIC=clamp(metal*mix(0.7,1.05,strength)+knight_steel*.24,0.0,0.66);
  ROUGHNESS=clamp(rough-brushed*0.10*strength+paint_detail*0.16*strength,mix(0.44,0.26,strength),mix(0.96,0.98,strength));
  SPECULAR=mix(0.20,0.34,(brushed+crystal*0.65)*strength);
  EMISSION=paint*sheen*strength;
