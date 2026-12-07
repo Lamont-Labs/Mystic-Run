@@ -1,0 +1,19 @@
+config_version=5
+[application]
+config/name="Mystic Run: Dawnbridge"
+run/main_scene="res://skybreak.tscn"
+[display]
+window/size/viewport_width=540
+window/size/viewport_height=960
+window/size/window_width_override=405
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/handheld/orientation=1
+[input_devices]
+pointing/emulate_mouse_from_touch=false
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+environment/defaults/default_clear_color=Color(0.26,0.21,0.42,1)
