@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 expected_package="com.lamontlabs.knightgargoylewitch.dev"
-expected_cert="f5ee5d42ec692e402b52c0457be35c24fe1f92229005002155f675040dddb9c9"
+expected_cert="8ccd240d320a0ac8568581d5c7e005538033681d8b882058d673c80719dfd859"
 def metadata(build_tools, apk):
     signer=subprocess.check_output([str(build_tools/"apksigner"),"verify","--print-certs",str(apk)],text=True)
     info=subprocess.check_output([str(build_tools/"aapt"),"dump","badging",str(apk)],text=True)

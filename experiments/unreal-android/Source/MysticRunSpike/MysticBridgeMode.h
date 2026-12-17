@@ -28,6 +28,7 @@ private:
   TArray<bool> Resolved;
   FVector2D StartTouch;
   double TouchTime=0;
+  int32 PreviousLap=0;
   Runner::Run State;
   void TouchStart(ETouchIndex::Type Finger, FVector Location);
   void TouchEnd(ETouchIndex::Type Finger, FVector Location);

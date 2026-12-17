@@ -100,6 +100,7 @@ void AMysticBridgeController::TouchEnd(ETouchIndex::Type Finger,FVector Loc){
 }
 void AMysticBridgeController::ResetRun(){
   State=Runner::Run();
+  PreviousLap=0;
   for(int i=0;i<Resolved.Num();i++)Resolved[i]=false;
 }
 void AMysticBridgeController::Tick(float Dt){
@@ -110,6 +111,8 @@ void AMysticBridgeController::Tick(float Dt){
   Hero->SetActorLocation(FVector(0,State.x,State.height));
   Hero->SetActorScale3D(FVector(1,1,State.slide>0?0.65f:1.f));
   Camera->SetActorLocation(FVector(-650,State.x*.26f,350+State.height*.15f));
+  const int32 Lap=FMath::FloorToInt(State.progress/12000.f);
+  if(Lap!=PreviousLap){ for(int i=0;i<Resolved.Num();i++)Resolved[i]=false; PreviousLap=Lap; }
   float Distance=FMath::Fmod(State.progress,12000.f);
   for(int i=0;i<Track.Num();i++){
     auto P=Track[i]->GetActorLocation();P.X=TrackStart[i]-Distance;
@@ -118,7 +121,6 @@ void AMysticBridgeController::Tick(float Dt){
   }
   for(int i=0;i<Hazards.Num();i++){
     auto P=Hazards[i]->GetActorLocation();P.X=HazardStart[i]-Distance;
-    if(P.X>1200.f)Resolved[i]=false;
     if(P.X<0 && !Resolved[i]){ State.Resolve(static_cast<Runner::Obstacle>(HazardKinds[i]),HazardLanes[i]); Resolved[i]=true; }
     if(P.X<-1500)P.X+=12000;
     Hazards[i]->SetActorLocation(P);
